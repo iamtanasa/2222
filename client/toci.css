@@ -83,6 +83,13 @@
 }
 .tc-n:empty { display: none; }
 .tc-mic .tc-loc { width: 38px; }
+/* locul „De tras” (teancul întors) apare doar după ce s-a terminat pachetul */
+.tc-mic:not(.tc-arata) { display: none; }
+.tc-mic.tc-arata { animation: tcApare 0.35s ease-out; }
+@keyframes tcApare {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: none; }
+}
 
 /* casa: patru locuri, câte unul pe culoare */
 .tc-casa {
@@ -266,3 +273,91 @@
   transform: scale(1.08);
   box-shadow: 0 0 0 3px var(--masa-accent-a), 0 0 0 7px rgba(255, 209, 102, 0.5);
 }
+
+/* cartea cu care ai fost prins la „Toci!”: nu se mai poate muta (lacăt) */
+.tc-loc.tc-blocat::before {
+  content: '🔒';
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #2a1a1a;
+  font-size: 0.7rem;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+.tc-loc.tc-blocat .card-img { filter: saturate(0.6) brightness(0.92); }
+
+/* ---------------- modul Cerc ---------------- */
+.tc-ascunde { display: none !important; }
+.tc-cerc[hidden] { display: none; }
+.tc-cerc {
+  position: relative;
+  width: min(100%, 380px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  touch-action: pan-y; /* când nu alegi, pagina se derulează normal și peste cerc */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.tc-cerc.tc-cerc-activ { touch-action: none; } /* alegi: degetul plimbat pe cerc nu mișcă pagina */
+.tc-cerc-carti { position: absolute; inset: 0; }
+/* o carte întoarsă din cerc (spatele, ca imagine de fundal: ieftin și pentru 52) */
+.tc-cc {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 3px;
+  /* spatele cărții, dintr-o variantă mică a pozei (micșorată atent, cu Lanczos):
+     poza mare micșorată de browser la ~20 px ieșea pătată și diferită de la o carte la alta */
+  background: #fff url("cards/back-red-mic.webp") center / 100% 100% no-repeat;
+  box-shadow: 0 1px 2px rgba(40, 10, 0, 0.45), -1px 0 2px rgba(40, 10, 0, 0.25);
+  transform: rotate(var(--rot)) translateY(0) scale(1);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.2s ease;
+  pointer-events: none; /* atingerile le prinde cercul, după unghi */
+}
+.tc-cc.tc-cc-gol { opacity: 0; visibility: hidden; }
+/* cartea de sub deget: ridicată spre exterior, mărită, cu contur auriu */
+.tc-cc.tc-cc-ales {
+  z-index: 2;
+  transform: rotate(var(--rot)) translateY(-12px) scale(1.55);
+  box-shadow:
+    0 0 0 2px #ffc93c, 0 0 14px rgba(255, 190, 40, 0.9), 0 6px 12px rgba(40, 10, 0, 0.4);
+}
+/* e rândul tău: cercul „respiră” ușor, ca să știi că trebuie să alegi */
+.tc-cerc.tc-cerc-activ .tc-cerc-carti { animation: tcCercActiv 1.8s ease-in-out infinite; }
+@keyframes tcCercActiv {
+  0%, 100% { filter: none; }
+  50% { filter: drop-shadow(0 0 6px rgba(255, 201, 60, 0.85)); }
+}
+.tc-cerc-centru {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.tc-mod-cerc .tc-casa {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.tc-mod-cerc .tc-casa .tc-loc { width: 50px; }
+.tc-mod-cerc #tc-trasa { width: 50px; }
+.tc-mod-cerc #tc-casa .tc-loc.tc-gol::after { color: var(--masa-text); opacity: 0.45; font-weight: 700; }
+@media (min-width: 768px) {
+  .tc-mod-cerc .tc-casa .tc-loc, .tc-mod-cerc #tc-trasa { width: 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-cerc.tc-cerc-activ .tc-cerc-carti { animation: none; }
+}
+/* lobby: două moduri */
+.tc-moduri { grid-template-columns: repeat(2, 1fr); }

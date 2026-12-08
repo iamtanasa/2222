@@ -665,7 +665,10 @@ function buildTrianglesState(room, seat) {
     yourScore,
     opponentScore,
     points: room.points || [],
-    lines: room.lines || [],
+    lines: (room.lines || []).map((l) => {
+      const p = l.owner ? room.players[l.owner] : null;
+      return { a: l.a, b: l.b, owner: l.owner ? (l.owner === seat ? 'you' : 'opponent') : null, ownerName: p ? p.name : null };
+    }),
     triangles,
     remainingMoves,
     linesRemaining: room.linesRemaining || 0,
@@ -2152,7 +2155,9 @@ function handleTrianglesPlay(ws, linesParam) {
     }
   }
 
-  const newLines = [edge];
+  // ținem minte cine a tras linia, ca fiecare să-și vadă liniile în culoarea lui
+  // (și după o reîncărcare a paginii sau o revenire în meci)
+  const newLines = [{ a: edge.a, b: edge.b, owner: seat }];
 
   // pregatim setul de triunghiuri existente (chei sortate a-b-c)
   const existingTriangleKeys = new Set();
@@ -2904,7 +2909,19 @@ function handleMessage(ws, msg) {
       send(ws, { type: 'room_gone' });
       return;
     }
+    // din cardul jocului (meci lăsat la mijloc): intri înapoi doar dacă meciul
+    // încă se joacă și locul tău e încă al tău; altfel mergi în lobby, ca de obicei
+    if (msg.dinCard) {
+      const room = map.get(code) || map.get(msg.roomCode);
+      const nume = String(msg.playerName || 'Anonim').slice(0, 20);
+      const alMeu = Object.values(room.players || {}).some((p) => p && p.name === nume);
+      if (!alMeu || !(STARI_ACTIVE[type] || []).includes(room.status)) {
+        send(ws, { type: 'room_gone' });
+        return;
+      }
+    }
   }
+  const eIntrare = !!REJOIN_ROOMS[type];
 
   switch (type) {
     case 'create_room':
@@ -3019,10 +3036,10 @@ function handleMessage(ws, msg) {
       toci.handleCreateRoom(ws, generateRoomCode);
       break;
     case 'toci_join_room':
-      toci.handleJoinRoom(ws, msg.roomCode, msg.playerName);
+      toci.handleJoinRoom(ws, msg.roomCode, msg.playerName, msg.mode);
       break;
     case 'toci_draw':
-      toci.handleDraw(ws);
+      toci.handleDraw(ws, Number.isInteger(msg.loc) ? msg.loc : null);
       break;
     case 'toci_put':
       toci.handlePut(ws, msg.sursa, msg.unde);
@@ -3036,6 +3053,8 @@ function handleMessage(ws, msg) {
     default:
       send(ws, { type: 'error', message: 'Tip de mesaj necunoscut.' });
   }
+  // a intrat (sau a revenit) în joc: celălalt nu-l mai așteaptă
+  if (eIntrare) anuntaAbsenta(ws, false);
 }
 
 // ----------------------- INVITAȚII (fără coduri) -----------------------
@@ -3121,6 +3140,56 @@ const RECONECTARE_MS = 30000;
 const PLECARE_JOC_ACTIV_MS = 15000;
 const PLECARE_JOC_TERMINAT_MS = 2500;
 
+// Cât ținem locul unui jucător plecat din mijlocul jocului (a ieșit din aplicație,
+// a apăsat „Înapoi”): cât timp celălalt e încă în joc, până la 30 de minute; dacă
+// a plecat și celălalt, 5 minute. Între timp poate reveni din cardul jocului.
+const ASTEPTARE_CU_CELALALT_MS = 30 * 60 * 1000;
+const ASTEPTARE_SINGUR_MS = 5 * 60 * 1000;
+const VERIFICARE_PLECAT_MS = 20000;
+// stările în care un joc e „în desfășurare”, pe tipul mesajului de intrare
+const STARI_ACTIVE = {
+  join_room: ['active', 'waiting_secrets'],
+  hangman_join_room: ['active', 'waiting_word'],
+  memory_join_room: ['active'],
+  macao_join_room: ['active'],
+  razboi_join_room: ['active'],
+  triangles_join_room: ['active'],
+  tabinet_join_room: ['active', 'round_over'],
+  toci_join_room: ['active'],
+};
+
+// Camera de joc în care e conexiunea (oricare joc), cu stările ei active.
+function cameraLui(ws) {
+  const verificari = [
+    [findPlayer(ws), STARI_ACTIVE.join_room],
+    [findHangmanPlayer(ws), STARI_ACTIVE.hangman_join_room],
+    [findMemoryPlayer(ws), STARI_ACTIVE.memory_join_room],
+    [findMacaoPlayer(ws), STARI_ACTIVE.macao_join_room],
+    [findRazboiPlayer(ws), STARI_ACTIVE.razboi_join_room],
+    [findTrianglesPlayer(ws), STARI_ACTIVE.triangles_join_room],
+    [tabinet.findPlayer(ws), STARI_ACTIVE.tabinet_join_room],
+    [toci.findPlayer(ws), STARI_ACTIVE.toci_join_room],
+  ];
+  const g = verificari.find(([gasit]) => gasit && gasit.room);
+  return g ? { room: g[0].room, activ: g[1].includes(g[0].room.status) } : null;
+}
+
+// ceilalți jucători din camera lui `ws`
+function ceilalti(room, ws) {
+  return Object.values(room.players || {}).filter((p) => p && p.ws !== ws);
+}
+
+// Îi spunem celuilalt că jucătorul a ieșit puțin (sau că a revenit), ca să nu
+// creadă că s-a blocat jocul.
+function anuntaAbsenta(ws, absent) {
+  const c = cameraLui(ws);
+  if (!c || !c.activ) return;
+  const eu = Object.values(c.room.players || {}).find((p) => p && p.ws === ws);
+  ceilalti(c.room, ws).forEach((p) => {
+    send(p.ws, { type: 'adversar_absent', absent, nume: eu ? eu.name : null });
+  });
+}
+
 // E jucătorul la mijlocul unui joc (unde o reconectare contează)?
 function eInJocActiv(ws) {
   const verificari = [
@@ -3173,7 +3242,8 @@ wss.on('connection', (ws) => {
     // jucătorul iese pe loc și celălalt află imediat.
     if (parsed && parsed.type === 'leave_game') {
       try {
-        if (parsed.soft) ws.aPlecatDinJoc = true;
+        // din mijlocul jocului nu scoatem pe nimeni: poate reveni din cardul jocului
+        if (parsed.soft || eInJocActiv(ws)) ws.aPlecatDinJoc = true;
         else handleDisconnect(ws);
       } catch (err) {
         console.error('[SERVER] Eroare la ieșirea din joc', err && err.stack ? err.stack : err);
@@ -3202,18 +3272,41 @@ wss.on('connection', (ws) => {
     // refresh). Dacă revine în RECONECTARE_MS, jocul continuă de unde a rămas
     // (la revenire, jocul îi mută jucătorul pe conexiunea nouă, iar aici nu mai
     // găsim nimic de scos). Dacă nu revine, celălalt află că a ieșit.
+    //
+    // Dacă jocul e în desfășurare, locul îi rămâne mult mai mult (vezi
+    // ASTEPTARE_CU_CELALALT_MS): poate ieși din aplicație și reveni din cardul jocului.
     let asteptare = RECONECTARE_MS;
+    let activ = false;
     try {
-      if (ws.aPlecatDinJoc) asteptare = eInJocActiv(ws) ? PLECARE_JOC_ACTIV_MS : PLECARE_JOC_TERMINAT_MS;
+      activ = eInJocActiv(ws);
+      if (activ) {
+        asteptare = VERIFICARE_PLECAT_MS;
+        anuntaAbsenta(ws, true);
+      } else if (ws.aPlecatDinJoc) {
+        asteptare = PLECARE_JOC_TERMINAT_MS;
+      }
     } catch (_) {}
-    setTimeout(() => {
+    const plecatLa = Date.now();
+    const verifica = () => {
       try {
+        const c = cameraLui(ws);
+        // a revenit (pe altă conexiune) sau camera nu mai există: nu mai e nimic de scos
+        if (!c) return;
+        if (c.activ) {
+          const altulAici = ceilalti(c.room, ws).some(jucatorConectat);
+          const limita = altulAici ? ASTEPTARE_CU_CELALALT_MS : ASTEPTARE_SINGUR_MS;
+          if (Date.now() - plecatLa < limita) {
+            setTimeout(verifica, VERIFICARE_PLECAT_MS);
+            return;
+          }
+        }
         handleDisconnect(ws);
       } catch (err) {
         console.error('[SERVER] Eroare la deconectare', err && err.stack ? err.stack : err);
       }
       scheduleInvitesUpdate();
-    }, asteptare);
+    };
+    setTimeout(verifica, asteptare);
   });
 
   ws.on('error', (err) => {

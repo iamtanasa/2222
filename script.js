@@ -511,7 +511,7 @@ function inchideMesajAniversar() {
     setTimeout(() => { if (overlay.parentNode) overlay.remove(); }, 500);
 }
 
-// Helper: înregistrează o victorie în LoginUsers (bulls / hangman / memory / macao / razboi / triangles / balloon / puzzle)
+// Helper: înregistrează o victorie în LoginUsers (bulls / hangman / memory / macao / razboi / triangles / tabinet / toci / balloon / puzzle)
 async function recordWin(game) {
     const user = getLoggedInUser();
     if (!user) return; // dacă nu e login real, nu facem nimic
@@ -523,6 +523,8 @@ async function recordWin(game) {
     else if (game === 'macao') column = 'wins_macao';
     else if (game === 'razboi') column = 'wins_razboi';
     else if (game === 'triangles') column = 'wins_triangles';
+    else if (game === 'tabinet') column = 'wins_tabinet';
+    else if (game === 'toci') column = 'wins_toci';
     else if (game === 'balloon') column = 'wins_balloon';
     else if (game === 'puzzle') column = 'wins_puzzle';
     if (!column) return;
@@ -555,6 +557,20 @@ async function recordWin(game) {
     } catch (e) {
         console.error('Nu am putut actualiza victoriile:', e);
     }
+}
+
+// O victorie numărată o singură dată, chiar dacă finalul se arată de mai multe ori
+// (reconectare, reîncărcarea paginii, revenire în meci). `cheie` deosebește jocurile
+// între ele (camera + ceva ce se schimbă de la un joc la altul).
+function recordWinOdata(game, cheie) {
+    const K = 'victorii-numarate';
+    let lista = [];
+    try { lista = JSON.parse(localStorage.getItem(K) || '[]'); } catch (_) {}
+    const id = `${game}:${cheie}`;
+    if (lista.indexOf(id) !== -1) return;
+    lista.push(id);
+    try { localStorage.setItem(K, JSON.stringify(lista.slice(-60))); } catch (_) {}
+    recordWin(game);
 }
 
 // Helper: adăugaă un număr variabil de puncte la o coloană (ex: puzzle cu dificultati diferite)
@@ -1407,23 +1423,68 @@ async function savePhotoDate() {
 // „înapoi” al telefonului, refresh, pagină restaurată), îi spunem serverului că e
 // o revenire. Dacă jocul nu mai există (ați ieșit amândoi), serverul nu face unul
 // nou (care ar trimite o invitație falsă celuilalt), iar noi mergem în lobby.
+//
+// Meciul lăsat la mijloc: pagina jocului își notează adresa, iar cardul jocului de
+// pe pagina principală te duce înapoi în același meci (nu în lobby). Serverul îți
+// ține locul cât timp celălalt e încă în joc; dacă meciul s-a terminat între timp,
+// ajungi în lobby, ca de obicei.
+const JOCURI_LOBBY = {
+    'game.html': 'index.html',
+    'hangman-game.html': 'hangman-index.html',
+    'memory-game.html': 'memory-index.html',
+    'macao-game.html': 'macao-lobby.html',
+    'razboi-game.html': 'razboi-lobby.html',
+    'triangles-game.html': 'triangles-lobby.html',
+    'tabinet-game.html': 'tabinet-lobby.html',
+    'toci-game.html': 'toci-lobby.html',
+};
+const MECI_CHEIE = 'meciuri-in-curs';
+const MECI_VALABIL_MS = 35 * 60 * 1000; // serverul ține locul cel mult 30 de minute
+function meciuriSalvate() {
+    try {
+        const m = JSON.parse(localStorage.getItem(MECI_CHEIE) || '{}');
+        return m && typeof m === 'object' ? m : {};
+    } catch (_) {
+        return {};
+    }
+}
+function salveazaMeci(pagina, adresa) {
+    try {
+        const m = meciuriSalvate();
+        if (adresa) m[pagina] = { adresa, t: Date.now() };
+        else delete m[pagina];
+        localStorage.setItem(MECI_CHEIE, JSON.stringify(m));
+    } catch (_) {}
+}
+// meciul în curs pentru lobby-ul dat (ex. 'toci-lobby.html'), dacă există
+function meciPentruLobby(lobby) {
+    const m = meciuriSalvate();
+    const pagina = Object.keys(JOCURI_LOBBY).find((p) => JOCURI_LOBBY[p] === lobby);
+    const x = pagina && m[pagina];
+    if (!x || !x.adresa || Date.now() - x.t > MECI_VALABIL_MS) return null;
+    return x.adresa;
+}
+
 (function () {
-    const LOBBY = {
-        'game.html': 'index.html',
-        'hangman-game.html': 'hangman-index.html',
-        'memory-game.html': 'memory-index.html',
-        'macao-game.html': 'macao-lobby.html',
-        'razboi-game.html': 'razboi-lobby.html',
-        'triangles-game.html': 'triangles-lobby.html',
-        'tabinet-game.html': 'tabinet-lobby.html',
-        'toci-game.html': 'toci-lobby.html',
-    };
+    const LOBBY = JOCURI_LOBBY;
     const pagina = window.location.pathname.split('/').pop();
-    const joc = (new URLSearchParams(window.location.search).get('room') || '').toUpperCase();
+    const params = new URLSearchParams(window.location.search);
+    const joc = (params.get('room') || '').toUpperCase();
     if (!joc || !LOBBY[pagina] || typeof WebSocket === 'undefined') return;
     const CHEIE = 'jocuri-parasite';
     const citeste = () => { try { return JSON.parse(sessionStorage.getItem(CHEIE) || '[]'); } catch (_) { return []; } };
     const trimite = WebSocket.prototype.send;
+
+    // venit din cardul jocului: prima intrare e o revenire în meciul lăsat
+    let dinCard = params.get('revenire') === '1';
+    if (dinCard) {
+        params.delete('revenire');
+        try { history.replaceState(null, '', `${pagina}?${params.toString()}`); } catch (_) {}
+    }
+    // adresa meciului (fără „revenire”), ca să-l găsească cardul de pe pagina principală
+    const adresaMeci = `${pagina}?${params.toString()}`;
+    salveazaMeci(pagina, adresaMeci);
+    const reimprospateaza = () => salveazaMeci(pagina, adresaMeci);
 
     // Ieșirea din joc. Butoanele „Acasă” / „Înapoi” îl scot pe jucător pe loc, ca
     // celălalt să afle imediat. Dacă doar se pierde internetul, se blochează
@@ -1436,12 +1497,18 @@ async function savePhotoDate() {
         try { trimite.call(s, JSON.stringify({ type: 'leave_game', soft: !!soft })); } catch (_) {}
     }
     const BUTOANE_IESIRE = '.back-button, #home-btn, #hangman-home, #memory-home, #macao-home-overlay, #razboi-home-overlay, #triangles-home-overlay, #tabinet-home-overlay, #toci-home-overlay';
+    // butoanele „Acasă” de la finalul jocului: meciul s-a terminat, cardul nu mai duce aici
+    const BUTOANE_FINAL = '#home-btn, #hangman-home, #memory-home, #macao-home-overlay, #razboi-home-overlay, #triangles-home-overlay, #tabinet-home-overlay, #toci-home-overlay';
     document.addEventListener('click', (e) => {
         const t = e.target && e.target.closest ? e.target.closest(BUTOANE_IESIRE) : null;
-        if (t) anuntaIesirea(false);
+        if (!t) return;
+        if (t.matches(BUTOANE_FINAL)) salveazaMeci(pagina, null);
+        else reimprospateaza();
+        anuntaIesirea(false);
     }, true);
 
     window.addEventListener('pagehide', () => {
+        reimprospateaza();
         // Pagina jocului se închide (refresh sau „înapoi” al telefonului): serverul
         // așteaptă mai puțin (un refresh revine în câteva secunde). Când doar ieși
         // din aplicație sau se blochează ecranul, pagina nu se închide, deci rămâne
@@ -1455,25 +1522,123 @@ async function savePhotoDate() {
     });
     WebSocket.prototype.send = function (data) {
         if (typeof data === 'string' && /"type":"[a-z_]*join_room"/.test(data)) socketJoc = this;
-        if (typeof data === 'string' && data.indexOf('join_room') !== -1 && citeste().indexOf(joc) !== -1) {
+        if (typeof data === 'string' && data.indexOf('join_room') !== -1 && (dinCard || citeste().indexOf(joc) !== -1)) {
             try {
                 const m = JSON.parse(data);
                 if (/join_room$/.test(m.type) && String(m.roomCode || '').toUpperCase() === joc) {
                     m.rejoin = true;
+                    if (dinCard) m.dinCard = true;
+                    dinCard = false; // doar prima intrare; reconectările sunt obișnuite
                     data = JSON.stringify(m);
                 }
             } catch (_) {}
         }
         if (!this._revenireAscultata) {
             this._revenireAscultata = true;
+            this._ultimulMesaj = Date.now();
             this.addEventListener('message', (ev) => {
-                if (typeof ev.data === 'string' && ev.data.indexOf('"room_gone"') !== -1) {
+                this._ultimulMesaj = Date.now();
+                if (typeof ev.data !== 'string') return;
+                if (ev.data.indexOf('"room_gone"') !== -1) {
+                    salveazaMeci(pagina, null);
                     window.location.replace(LOBBY[pagina]);
+                } else if (ev.data.indexOf('"adversar_absent"') !== -1) {
+                    try { aratAbsenta(JSON.parse(ev.data)); } catch (_) {}
                 }
             });
         }
         return trimite.call(this, data);
     };
+
+    // --- celălalt a ieșit puțin din joc: o bandă sus, ca să nu pară blocat jocul
+    let banda = null;
+    let bandaTimer = null;
+    function aratAbsenta(m) {
+        clearTimeout(bandaTimer);
+        if (!m.absent) {
+            if (banda && !banda.hidden) {
+                banda.textContent = `${numeFrumos(m.nume)} a revenit 👋`;
+                bandaTimer = setTimeout(() => { banda.hidden = true; }, 2500);
+            }
+            return;
+        }
+        // câteva secunde de răbdare: o reconectare scurtă nu merită anunțată
+        bandaTimer = setTimeout(() => {
+            if (!banda) {
+                banda = document.createElement('div');
+                banda.className = 'banda-absent';
+                banda.setAttribute('role', 'status');
+                document.body.appendChild(banda);
+            }
+            banda.textContent = `${numeFrumos(m.nume)} a ieșit puțin din joc. Îl așteptăm să revină…`;
+            banda.hidden = false;
+        }, 4000);
+    }
+    function numeFrumos(n) {
+        const s = String(n || '').trim();
+        return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : 'Celălalt';
+    }
+
+    // --- conexiune „moartă”: pe telefon, după ce ieși din aplicație sau schimbi
+    // rețeaua, conexiunea poate părea deschisă dar nu mai ajunge nimic, iar jocul
+    // nu mai răspunde la atingeri. Jocurile trimit ping la 20 s și serverul răspunde;
+    // dacă nu mai vine nimic de 50 s, închidem conexiunea și jocul se reconectează.
+    const MORTA_MS = 50000;
+    function verificaConexiunea() {
+        const s = socketJoc;
+        if (!s || s.readyState !== WebSocket.OPEN || document.hidden) return;
+        if (Date.now() - (s._ultimulMesaj || 0) > MORTA_MS) {
+            s._ultimulMesaj = Date.now();
+            try { s.close(); } catch (_) {}
+        }
+    }
+    setInterval(verificaConexiunea, 10000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        reimprospateaza();
+        // înapoi în aplicație: un ping, iar dacă nu răspunde în 6 s, reconectăm
+        const s = socketJoc;
+        if (!s || s.readyState !== WebSocket.OPEN) return;
+        const inainte = s._ultimulMesaj || 0;
+        try { trimite.call(s, '{"type":"ping"}'); } catch (_) {}
+        setTimeout(() => {
+            if (socketJoc === s && s.readyState === WebSocket.OPEN && (s._ultimulMesaj || 0) === inainte) {
+                try { s.close(); } catch (_) {}
+            }
+        }, 6000);
+    });
+})();
+
+// Pe pagina principală: cardul unui joc cu un meci lăsat la mijloc te duce înapoi
+// în meci și are o etichetă „Continuă meciul”.
+(function () {
+    function adresaPentru(page) {
+        const m = /^client\/([a-z-]+\.html)$/.exec(String(page || ''));
+        const adresa = m && meciPentruLobby(m[1]);
+        return adresa ? `client/${adresa}${adresa.indexOf('?') === -1 ? '?' : '&'}revenire=1` : null;
+    }
+    if (typeof navigateTo === 'function') {
+        const vechi = navigateTo;
+        navigateTo = function (page) { return vechi(adresaPentru(page) || page); };
+    }
+    function eticheteaza() {
+        document.querySelectorAll('.portal-card[onclick*="client/"]').forEach((card) => {
+            const m = /navigateTo\('([^']+)'\)/.exec(card.getAttribute('onclick') || '');
+            const are = !!(m && adresaPentru(m[1]));
+            let et = card.querySelector('.meci-in-curs');
+            if (are && !et) {
+                et = document.createElement('span');
+                et.className = 'meci-in-curs';
+                et.textContent = '▶ Continuă meciul';
+                card.appendChild(et);
+            } else if (!are && et) {
+                et.remove();
+            }
+        });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', eticheteaza);
+    else eticheteaza();
+    window.addEventListener('pageshow', eticheteaza);
 })();
 
 // ==========================================
@@ -1561,7 +1726,7 @@ async function savePhotoDate() {
         tabinet: { nume: 'Tabinet', emoji: '🎴', pagina: 'tabinet-game.html', lobby: 'tabinet-lobby.html' },
         toci: { nume: 'Toci', emoji: '🪜', pagina: 'toci-game.html', lobby: 'toci-lobby.html' },
     };
-    const MODURI = { easy: 'Ușor', medium: 'Mediu', hard: 'Greu', rapid: 'Rapid · 31', mediu: 'Mediu · 61', clasic: 'Clasic · 101' };
+    const MODURI = { easy: 'Ușor', medium: 'Mediu', hard: 'Greu', rapid: 'Rapid · 31', mediu: 'Mediu · 61', clasic: 'Clasic · 101', cerc: 'Cerc' };
     const CHEIE_REFUZATE = 'invitatii-refuzate';
 
     if (typeof WebSocket === 'undefined') return;

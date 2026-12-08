@@ -4191,3 +4191,39 @@ html.mod-ecran-mare .btn-sunet { top: 12px; right: 58px; }
 @media (min-width: 768px) {
     .btn-sunet.singur { right: 20px; }
 }
+
+/* ---- meciul lăsat la mijloc ---- */
+/* eticheta de pe cardul jocului de pe pagina principală */
+.portal-card .meci-in-curs {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ff6b9a, #ff8f6b);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    box-shadow: 0 3px 10px rgba(255, 90, 130, 0.45);
+    pointer-events: none;
+    z-index: 2;
+}
+/* banda din joc când celălalt a ieșit puțin */
+.banda-absent {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 24px);
+    padding: 9px 16px;
+    border-radius: 12px;
+    background: rgba(40, 20, 30, 0.88);
+    color: #fff;
+    font-size: 0.9rem;
+    text-align: center;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    z-index: 9800;
+    pointer-events: none;
+}
+.banda-absent[hidden] { display: none; }

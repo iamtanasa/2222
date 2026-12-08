@@ -26,11 +26,16 @@ async function loadShopUser() {
   if (nameEl) nameEl.textContent = formatUserName(user.name);
 
   try {
-    const { data, error } = await _supabase
+    const VECHI = 'id, wins_bulls_cows, wins_hangman, wins_memory, wins_macao, wins_razboi, wins_triangles, wins_balloon, wins_puzzle, shop_spent';
+    let { data, error } = await _supabase
       .from('LoginUsers')
-      .select('id, wins_bulls_cows, wins_hangman, wins_memory, wins_macao, wins_razboi, wins_triangles, wins_balloon, wins_puzzle, shop_spent')
+      .select(`${VECHI}, wins_tabinet, wins_toci`)
       .eq('id', user.id)
       .maybeSingle();
+    // coloanele pentru Tabinet și Toci încă nu există în baza de date: fără ele
+    if (error) {
+      ({ data, error } = await _supabase.from('LoginUsers').select(VECHI).eq('id', user.id).maybeSingle());
+    }
 
     if (error || !data) {
       console.error('Eroare la citirea datelor pentru shop:', error && (error.message || error));
@@ -46,7 +51,9 @@ async function loadShopUser() {
     const triangles = Number.isFinite(data.wins_triangles) ? data.wins_triangles : 0;
     const balloon = Number.isFinite(data.wins_balloon) ? data.wins_balloon : 0;
     const puzzle = Number.isFinite(data.wins_puzzle) ? data.wins_puzzle : 0;
-    const totalWins = bulls + hangman + memory + macao + razboi + triangles + balloon + puzzle;
+    const tabinet = Number.isFinite(data.wins_tabinet) ? data.wins_tabinet : 0;
+    const toci = Number.isFinite(data.wins_toci) ? data.wins_toci : 0;
+    const totalWins = bulls + hangman + memory + macao + razboi + triangles + tabinet + toci + balloon + puzzle;
 
     const spent = Number.isFinite(data.shop_spent) ? data.shop_spent : 0;
     const balance = Math.max(0, totalWins - spent);
@@ -308,11 +315,15 @@ async function buyChallenge(user, challengeId, price) {
 
   try {
     // 1. Re-citim soldul din LoginUsers (victorii + ce s-a cheltuit până acum)
-    const { data: userRow, error: userError } = await _supabase
+    const VECHI = 'id, wins_bulls_cows, wins_hangman, wins_memory, wins_macao, wins_razboi, wins_triangles, wins_balloon, wins_puzzle, shop_spent';
+    let { data: userRow, error: userError } = await _supabase
       .from('LoginUsers')
-      .select('id, wins_bulls_cows, wins_hangman, wins_memory, wins_macao, wins_razboi, wins_triangles, wins_balloon, wins_puzzle, shop_spent')
+      .select(`${VECHI}, wins_tabinet, wins_toci`)
       .eq('id', user.id)
       .maybeSingle();
+    if (userError) {
+      ({ data: userRow, error: userError } = await _supabase.from('LoginUsers').select(VECHI).eq('id', user.id).maybeSingle());
+    }
 
     if (userError || !userRow) {
       console.error('Eroare la recitirea userului:', userError || 'no data');
@@ -328,7 +339,9 @@ async function buyChallenge(user, challengeId, price) {
     const triangles = Number.isFinite(userRow.wins_triangles) ? userRow.wins_triangles : 0;
     const balloon = Number.isFinite(userRow.wins_balloon) ? userRow.wins_balloon : 0;
     const puzzle = Number.isFinite(userRow.wins_puzzle) ? userRow.wins_puzzle : 0;
-    const totalWins = bulls + hangman + memory + macao + razboi + triangles + balloon + puzzle;
+    const tabinet = Number.isFinite(userRow.wins_tabinet) ? userRow.wins_tabinet : 0;
+    const toci = Number.isFinite(userRow.wins_toci) ? userRow.wins_toci : 0;
+    const totalWins = bulls + hangman + memory + macao + razboi + triangles + tabinet + toci + balloon + puzzle;
 
     const spent = Number.isFinite(userRow.shop_spent) ? userRow.shop_spent : 0;
     const currentPoints = Math.max(0, totalWins - spent);

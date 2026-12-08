@@ -10,10 +10,10 @@
   <title>Toci - Joc</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../style.css?v=16" />
+  <link rel="stylesheet" href="../style.css?v=17" />
   <link rel="stylesheet" href="style.css?v=20" />
-  <link rel="stylesheet" href="tabinet.css?v=2" />
-  <link rel="stylesheet" href="toci.css?v=7" />
+  <link rel="stylesheet" href="tabinet.css?v=4" />
+  <link rel="stylesheet" href="toci.css?v=16" />
 </head>
 <body class="page-entry tb-pagina" data-page="toci-game">
   <div class="bulls-container">
@@ -51,9 +51,10 @@
               <span class="tc-n" id="tc-n-el"></span>
               <span class="tc-eticheta" id="tc-et-el">Teancul lui</span>
             </div>
-            <div class="tc-stiva tc-mic">
+            <div class="tc-stiva tc-mic" id="tc-mic-el">
               <div class="tc-loc tc-gol" id="tc-ascuns-el"></div>
               <span class="tc-n" id="tc-na-el"></span>
+              <span class="tc-eticheta">De tras</span>
             </div>
           </div>
         </section>
@@ -64,12 +65,18 @@
 
         <div class="tc-casa" id="tc-casa" aria-label="Casa"></div>
 
-        <div class="tc-rand">
+        <!-- modul „Cerc”: cărțile întoarse în cerc, casa și cartea trasă în mijloc -->
+        <div class="tc-cerc" id="tc-cerc" hidden>
+          <div class="tc-cerc-carti" id="tc-cerc-carti" aria-label="Cercul cu cărți"></div>
+          <div class="tc-cerc-centru" id="tc-cerc-centru"></div>
+        </div>
+
+        <div class="tc-rand" id="tc-rand-pachet">
           <div class="tc-stiva tc-pachet-stiva">
             <div class="tc-loc tc-gol" id="tc-pachet"></div>
             <span class="tc-eticheta" id="tc-pachet-n">Pachet</span>
           </div>
-          <div class="tc-stiva">
+          <div class="tc-stiva" id="tc-trasa-stiva">
             <div class="tc-loc tc-gol" id="tc-trasa"></div>
             <span class="tc-eticheta" id="tc-et-trasa">Cartea trasă</span>
           </div>
@@ -82,9 +89,10 @@
               <span class="tc-n" id="tc-n-eu"></span>
               <span class="tc-eticheta">Teancul tău</span>
             </div>
-            <div class="tc-stiva tc-mic">
+            <div class="tc-stiva tc-mic" id="tc-mic-eu">
               <div class="tc-loc tc-gol" id="tc-ascuns-eu"></div>
               <span class="tc-n" id="tc-na-eu"></span>
+              <span class="tc-eticheta">De tras</span>
             </div>
           </div>
           <div class="player-label tb-rand-nume">
@@ -109,10 +117,10 @@
     </div>
   </div>
 
-  <script src="../script.js?v=15"></script>
-  <script src="sunete.js?v=7"></script>
+  <script src="../script.js?v=17"></script>
+  <script src="sunete.js?v=8"></script>
   <script src="card-fx.js?v=2"></script>
   <script src="masa.js?v=2"></script>
-  <script src="toci.js?v=9"></script>
+  <script src="toci.js?v=17"></script>
 </body>
 </html>

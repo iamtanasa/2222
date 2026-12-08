@@ -185,6 +185,17 @@
   -webkit-user-select: none;
 }
 .tb-carte .card-img { box-shadow: 0 3px 8px rgba(60, 30, 10, 0.35); }
+.tb-jos.tb-jos-goala::after {
+  content: attr(data-gol);
+  padding: 10px 16px;
+  /* culorile mesei alese, ca textul să se vadă pe orice masă (deschisă sau închisă) */
+  border: 2px dashed var(--masa-pastila-contur, rgba(255, 255, 255, 0.45));
+  border-radius: 10px;
+  background: var(--masa-pastila, rgba(255, 255, 255, 0.18));
+  color: var(--masa-text, #fff);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
 .tb-jos.tb-jos-multe { gap: 5px; }
 .tb-jos.tb-jos-multe .tb-carte { width: 44px; }
 

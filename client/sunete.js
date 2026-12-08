@@ -23,6 +23,7 @@
   let ctx = null;
   let master = null; // unde se conectează sunetul curent (nivelul lui)
   let magistrala = null; // ieșirea comună (compresor -> difuzoare)
+  let iesire = null; // volumul ales, aplicat DUPĂ compresor (altfel compresorul l-ar anula)
   let zgomot = null;
 
   // Nivelul fiecărui sunet, măsurat, ca toate să se audă echilibrat:
@@ -45,6 +46,14 @@
     return g;
   }
 
+  // Volumul sub 100% se aplică la final, după compresor: înainte, compresorul
+  // ridica la loc sunetele încetinite, așa că glisorul aproape nu schimba nimic
+  // (se simțea mai ales pe iPhone). Curba e pătratică, cum aude urechea:
+  // 50% pe glisor = clar mai încet, nu doar puțin.
+  // Peste 100% sunetul intră mai tare în compresor, care îl ține fără să sune spart.
+  const castigIntrare = () => NIVEL_BAZA * Math.max(1, volum);
+  const castigIesire = () => Math.min(1, volum) ** 2;
+
   function context() {
     if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -54,7 +63,7 @@
     comp.threshold.value = -8;
     comp.ratio.value = 3;
     magistrala = ctx.createGain();
-    magistrala.gain.value = NIVEL_BAZA * volum;
+    magistrala.gain.value = castigIntrare();
     magistrala.connect(comp);
     // limitator la final: la volum mare vârfurile sunt prinse aici, deci nu se aude „spart”
     const limitator = ctx.createDynamicsCompressor();
@@ -64,7 +73,10 @@
     limitator.attack.value = 0.002;
     limitator.release.value = 0.12;
     comp.connect(limitator);
-    limitator.connect(ctx.destination);
+    iesire = ctx.createGain();
+    iesire.gain.value = castigIesire();
+    limitator.connect(iesire);
+    iesire.connect(ctx.destination);
     // zgomot alb refolosit de toate sunetele „de aer” (foșnet, explozii, sticlă)
     const len = Math.floor(ctx.sampleRate * 2);
     zgomot = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -477,7 +489,10 @@
   function seteazaVolum(v) {
     volum = Math.min(VOLUM_MAX, Math.max(0, v));
     try { localStorage.setItem(CHEIE_VOLUM, String(volum)); } catch (_) {}
-    if (ctx && magistrala) magistrala.gain.setTargetAtTime(NIVEL_BAZA * volum, ctx.currentTime, 0.02);
+    if (ctx && magistrala) {
+      magistrala.gain.setTargetAtTime(castigIntrare(), ctx.currentTime, 0.02);
+      iesire.gain.setTargetAtTime(castigIesire(), ctx.currentTime, 0.02);
+    }
     actualizeazaButon();
   }
 

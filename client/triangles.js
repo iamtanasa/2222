@@ -409,6 +409,15 @@ function triPlayerColor(name, isYou) {
   return isYou ? '255, 193, 7' : '90, 170, 255';
 }
 
+// culoarea unei linii: a celui care a tras-o (serverul ține minte cine a fost)
+function triLineColor(l, state) {
+  if (l.owner === 'you' || l.owner === 'opponent') {
+    const eu = l.owner === 'you';
+    return triPlayerColor(l.ownerName || (eu ? state.youName : state.opponentName), eu);
+  }
+  return triAnim.lineColors.get(triEdgeKey(l.a, l.b)) || '170, 200, 255';
+}
+
 function triEdgeKey(a, b) {
   return a < b ? `${a}-${b}` : `${b}-${a}`;
 }
@@ -619,7 +628,8 @@ function triNebula(color, size, dpr) {
   const { c, g } = triMakeCanvas(size, size, d);
   const rnd = triRng(color.split(',').reduce((a, v) => a * 31 + Number(v), 7) + size);
 
-  g.fillStyle = `rgba(${color}, 0.22)`;
+  // fondul în culoarea jucătorului: destul de plin cât să se vadă clar a cui e triunghiul
+  g.fillStyle = `rgba(${color}, 0.34)`;
   g.fillRect(0, 0, size, size);
 
   g.globalCompositeOperation = 'lighter';
@@ -630,7 +640,7 @@ function triNebula(color, size, dpr) {
     const r = size * (0.05 + rnd() * 0.16);
     const col = accents[Math.floor(rnd() * accents.length)];
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, `rgba(${col}, ${0.22 + rnd() * 0.18})`);
+    gr.addColorStop(0, `rgba(${col}, ${0.3 + rnd() * 0.2})`);
     gr.addColorStop(1, `rgba(${col}, 0)`);
     g.fillStyle = gr;
     g.fillRect(x - r, y - r, r * 2, r * 2);
@@ -651,10 +661,23 @@ function triNebula(color, size, dpr) {
   }
 
   g.globalCompositeOperation = 'source-over';
+  // stelele: mai luminoase și puțin mai mari, ca să se vadă și peste culoarea plină
   for (let i = 0; i < size * 1.6; i++) {
-    g.fillStyle = `rgba(255, 255, 255, ${rnd() * 0.7 + 0.15})`;
-    const r = rnd() < 0.9 ? 0.6 : 1.3;
+    g.fillStyle = `rgba(255, 255, 255, ${rnd() * 0.5 + 0.5})`;
+    const r = rnd() < 0.85 ? 1 : 1.8;
     g.fillRect(rnd() * size, rnd() * size, r, r);
+  }
+  // câteva stele mai mari, cu o strălucire mică în jur
+  for (let i = 0; i < size * 0.06; i++) {
+    const x = rnd() * size;
+    const y = rnd() * size;
+    const r = 3 + rnd() * 3;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    gr.addColorStop(0.3, 'rgba(255, 255, 255, 0.5)');
+    gr.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    g.fillStyle = gr;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
   }
 
   triNebulae.set(key, c);
@@ -786,14 +809,17 @@ function triDrawLine(ctx, x1, y1, x2, y2, color, active) {
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x2, y2);
-  ctx.strokeStyle = `rgba(${color}, ${active ? 0.55 : 0.3})`;
-  ctx.lineWidth = active ? 7 : 4.5;
+  // Liniile sunt albe la amândoi (a cui e se vede din culoarea triunghiului
+  // format); doar mai groase și cu un halou, ca să se vadă bine pe cerul întunecat.
+  // `color` rămâne doar pentru cometa liniei care se desenează acum.
+  ctx.strokeStyle = `rgba(225, 235, 255, ${active ? 0.4 : 0.22})`;
+  ctx.lineWidth = active ? 10 : 7.5;
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x2, y2);
-  ctx.strokeStyle = 'rgba(230, 240, 255, 0.92)';
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = 'rgba(245, 248, 255, 0.97)';
+  ctx.lineWidth = 2.8;
   ctx.stroke();
 }
 
@@ -808,7 +834,7 @@ function triRenderStatic(state, w, h, dpr) {
   const key = [
     w, dpr,
     state.points.map((p) => `${p.x},${p.y}`).join(';'),
-    lines.map((l) => triEdgeKey(l.a, l.b) + (triAnim.lineColors.get(triEdgeKey(l.a, l.b)) || '')).join('|'),
+    lines.map((l) => triEdgeKey(l.a, l.b) + triLineColor(l, state)).join('|'),
     tris.map((t) => triTriKey(t) + t.ownerName).join('|'),
   ].join('#');
   if (triStatic.key === key && triStatic.canvas) return triStatic.canvas;
@@ -825,8 +851,7 @@ function triRenderStatic(state, w, h, dpr) {
     const p1 = P(l.a);
     const p2 = P(l.b);
     if (!p1 || !p2) return;
-    const color = triAnim.lineColors.get(triEdgeKey(l.a, l.b)) || '170, 200, 255';
-    triDrawLine(g, p1.x * w, p1.y * h, p2.x * w, p2.y * h, color, false);
+    triDrawLine(g, p1.x * w, p1.y * h, p2.x * w, p2.y * h, triLineColor(l, state), false);
   });
   triStatic = { canvas: c, key };
   return c;
@@ -895,7 +920,7 @@ function drawTrianglesBoard(state, ctxParam, canvasParam, nowParam) {
     const p1 = P(l.a);
     const p2 = P(l.b);
     if (!p1 || !p2) return;
-    const color = triAnim.lineColors.get(key) || '170, 200, 255';
+    const color = triLineColor(l, state);
     const prog = triEase((now - an.start) / TRI_LINE_MS);
     const x1 = p1.x * w;
     const y1 = p1.y * h;

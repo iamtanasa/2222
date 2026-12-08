@@ -43,15 +43,20 @@ async function wgLoadBalance() {
   if (!user) { wgBalance = 0; wgUpdateBalanceUI(); return; }
 
   try {
-    const { data, error } = await _supabase
+    const VECHI = 'wins_bulls_cows, wins_hangman, wins_memory, wins_macao, wins_razboi, wins_triangles, wins_balloon, wins_puzzle, shop_spent';
+    let { data, error } = await _supabase
       .from('LoginUsers')
-      .select('wins_bulls_cows, wins_hangman, wins_memory, wins_macao, wins_razboi, wins_triangles, wins_balloon, wins_puzzle, shop_spent')
+      .select(`${VECHI}, wins_tabinet, wins_toci`)
       .eq('id', user.id)
       .maybeSingle();
+    // coloanele pentru Tabinet și Toci încă nu există în baza de date: fără ele
+    if (error) {
+      ({ data, error } = await _supabase.from('LoginUsers').select(VECHI).eq('id', user.id).maybeSingle());
+    }
 
     if (error || !data) { wgBalance = 0; wgUpdateBalanceUI(); return; }
 
-    const fields = ['wins_bulls_cows','wins_hangman','wins_memory','wins_macao','wins_razboi','wins_triangles','wins_balloon','wins_puzzle'];
+    const fields = ['wins_bulls_cows','wins_hangman','wins_memory','wins_macao','wins_razboi','wins_triangles','wins_tabinet','wins_toci','wins_balloon','wins_puzzle'];
     const totalWins = fields.reduce((s, f) => s + (Number.isFinite(data[f]) ? data[f] : 0), 0);
     const spent = Number.isFinite(data.shop_spent) ? data.shop_spent : 0;
 

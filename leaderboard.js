@@ -32,6 +32,8 @@ function renderLeaderboard(users) {
       const macao = Number.isFinite(u.wins_macao) ? u.wins_macao : 0;
       const razboi = Number.isFinite(u.wins_razboi) ? u.wins_razboi : 0;
       const triangles = Number.isFinite(u.wins_triangles) ? u.wins_triangles : 0;
+      const tabinet = Number.isFinite(u.wins_tabinet) ? u.wins_tabinet : 0;
+      const toci = Number.isFinite(u.wins_toci) ? u.wins_toci : 0;
       const balloon = Number.isFinite(u.wins_balloon) ? u.wins_balloon : 0;
       const puzzle = Number.isFinite(u.wins_puzzle) ? u.wins_puzzle : 0;
       return `
@@ -65,6 +67,14 @@ function renderLeaderboard(users) {
               <span class="lb-value">${triangles}</span>
             </div>
             <div class="leaderboard-stat">
+              <span class="lb-label">Tabinet</span>
+              <span class="lb-value">${tabinet}</span>
+            </div>
+            <div class="leaderboard-stat">
+              <span class="lb-label">Toci</span>
+              <span class="lb-value">${toci}</span>
+            </div>
+            <div class="leaderboard-stat">
               <span class="lb-label">Pop Balloon</span>
               <span class="lb-value">${balloon}</span>
             </div>
@@ -88,10 +98,16 @@ async function loadLeaderboard() {
   }
 
   try {
-    const { data, error } = await lbClient
+    const VECHI = 'name, wins_bulls_cows, wins_hangman, wins_memory, wins_macao, wins_razboi, wins_triangles, wins_balloon, wins_puzzle';
+    let { data, error } = await lbClient
       .from('LoginUsers')
-      .select('name, wins_bulls_cows, wins_hangman, wins_memory, wins_macao, wins_razboi, wins_triangles, wins_balloon, wins_puzzle')
+      .select(`${VECHI}, wins_tabinet, wins_toci`)
       .order('name', { ascending: true });
+    // coloanele pentru Tabinet și Toci încă nu există (scriptul SQL nu a fost rulat):
+    // arătăm clasamentul fără ele, cu 0, în loc să nu arătăm nimic
+    if (error) {
+      ({ data, error } = await lbClient.from('LoginUsers').select(VECHI).order('name', { ascending: true }));
+    }
 
     if (error) {
       console.error('Eroare la încărcarea clasamentului:', error.message);
@@ -150,6 +166,10 @@ async function resetScores() {
       .from('LoginUsers')
       .update({ wins_bulls_cows: 0, wins_hangman: 0, wins_memory: 0, wins_macao: 0, wins_razboi: 0, wins_triangles: 0, wins_balloon: 0, wins_puzzle: 0, shop_spent: 0 })
       .in('id', ids);
+    // Tabinet și Toci separat: dacă nu există încă coloanele, restul se resetează oricum
+    if (!updateError) {
+      await lbClient.from('LoginUsers').update({ wins_tabinet: 0, wins_toci: 0 }).in('id', ids);
+    }
 
     if (updateError) {
       console.error('Eroare la resetarea scorurilor:', updateError.message || updateError);

@@ -204,9 +204,13 @@ function tbSeIa(carte, carti) {
 
 // Cea mai bună luare cu `carte`: cât mai multe puncte, apoi cât mai multe cărți,
 // iar o tablă (tot de pe masă) contează în plus.
-function tbCeaMaiBunaLuare(carte, jos) {
+function tbCeaMaiBunaLuare(carte, josTot) {
+  // doar cărțile care pot intra într-un grup (cele mai mari decât cartea jucată nu pot),
+  // ca să meargă și când sunt multe pe masă
+  const maxV = Math.max(...tbValori(carte.rank));
+  const jos = josTot.filter((c) => (c.rank === 'A' ? 1 : tbValori(c.rank)[0]) <= maxV).slice(0, TB_MAX);
   const n = jos.length;
-  if (!n || n > TB_MAX) return [];
+  if (!n) return [];
   const { suma, asi, total } = tbSume(jos);
   const val = new Int16Array(total);
   for (let m = 1; m < total; m++) {
@@ -295,7 +299,8 @@ const TB_REGULI = `
   </table>
   <p class="tb-r-mic">Într-o rundă sunt 25 de puncte, plus tablele. La 26–26 de cărți nu ia nimeni cele 3 puncte. Dacă trec amândoi de țintă în aceeași rundă, câștigă cine are mai mult; la egalitate se mai joacă o rundă.</p>
   <h3>Pe telefon</h3>
-  <p>Atinge o carte din mână: jocul îți arată singur cea mai bună luare. Poți alege și tu altele, atingând cărțile de pe masă. Apoi atinge din nou cartea sau butonul de jos.</p>`;
+  <p>Atinge o carte din mână: jocul îți arată singur cea mai bună luare (cărțile ridicate, cu chenar auriu). Poți alege tu altele: atinge o carte de pe masă ca s-o scoți sau s-o adaugi. Apoi apasă butonul de jos. Dacă atingi din nou cartea din mână, renunți la ea.</p>
+  <p class="tb-r-mic">Exemplu: cu un K (14) iei de pe masă și K-ul, și 9 + 5. Dacă vrei doar K-ul, atinge 9 și 5 ca să le lași pe masă.</p>`;
 
 function tbDeschideReguli() {
   let fundal = document.getElementById('tb-reguli');
@@ -410,6 +415,13 @@ function tbInitGame() {
     const el = e.target.closest('.tb-carte');
     if (el) tbAtingeJos(el.dataset.id);
   });
+  // atingi masa în afara cărților și a butonului: renunți la cartea aleasă
+  document.querySelector('.tb-masa').addEventListener('click', (e) => {
+    if (!tbAles || e.target.closest('.tb-carte, #tb-joaca, button')) return;
+    tbDeselecteaza();
+    tbDeseneazaAlegerea();
+    tbDeseneazaActiunea();
+  });
 
   tbConnect()
     .then(() => tbSend({ type: 'tabinet_join_room', roomCode: tbRoom, playerName: tbName, mode: tbMod }))
@@ -502,6 +514,14 @@ function tbAplicaStarea(st) {
   // --- masa și mâna mea
   const jos = $tb('tb-jos');
   jos.classList.toggle('tb-jos-multe', st.jos.length > 8);
+  // după o tablă masa rămâne goală (așa e regula): spunem asta pe masă
+  jos.classList.toggle('tb-jos-goala', st.status === 'active' && !st.jos.length);
+  jos.dataset.gol = st.yourTurn ? 'Masa e goală · pune o carte' : 'Masa e goală';
+
+  // serverul a fost repornit (ex. publicare nouă pe Render): jocul vechi s-a pierdut
+  if (prev && (prev.status === 'active' || prev.status === 'round_over') && st.status === 'waiting' && !st.runda) {
+    tbToast('Serverul a fost repornit, jocul începe din nou');
+  }
   const noiJos = tbSincronizeaza(jos, tbEl.jos, st.jos);
   const noiMana = tbSincronizeaza($tb('tb-mana'), tbEl.mana, st.mana);
 
@@ -566,14 +586,23 @@ function tbAtingeMana(id) {
   const st = tbState;
   if (!st || st.status !== 'active') return;
   if (tbAles === id) {
-    // a doua atingere pe aceeași carte = joacă
-    if (!$tb('tb-joaca').disabled) tbJoaca();
+    // a doua atingere pe aceeași carte o lasă înapoi (nu joacă din greșeală):
+    // mutarea se face doar din butonul „Ia … / Pune jos”
+    tbDeselecteaza();
+    if (window.Sunet) Sunet.play('tasta');
+    tbDeseneazaAlegerea();
+    tbDeseneazaActiunea();
     return;
   }
   tbAles = id;
   tbManual = false;
   const c = st.mana.find((x) => x.id === id);
   tbLuate = new Set(c ? tbCeaMaiBunaLuare(c, st.jos) : []);
+  // o dată pe joc: arătăm că propunerea se poate schimba
+  if (tbLuate.size > 1 && !tbAtingeMana._sfat) {
+    tbAtingeMana._sfat = true;
+    tbToast('Atinge cărțile de pe masă ca să alegi tu ce iei');
+  }
   if (window.Sunet) Sunet.play('tasta');
   tbDeseneazaAlegerea();
   tbDeseneazaActiunea();
@@ -632,6 +661,17 @@ function tbJoaca() {
   tbAsteaptaRaspuns = true;
   tbSend({ type: 'tabinet_play', cardId: tbAles, take: [...tbLuate] });
   tbDeseneazaActiunea();
+  // dacă serverul nu răspunde (conexiune căzută), nu lăsăm butonul blocat
+  clearTimeout(tbJoaca._t);
+  tbJoaca._t = setTimeout(() => {
+    if (!tbAsteaptaRaspuns) return;
+    tbAsteaptaRaspuns = false;
+    tbDeseneazaActiunea();
+    tbStatus('Se reconectează…');
+    const s = tbSocket;
+    if (s && s.readyState === WebSocket.OPEN) { try { s.close(); } catch (_) {} }
+    else tbConnect().catch(() => {});
+  }, 6000);
 }
 
 // --- animațiile
@@ -810,6 +850,10 @@ function tbArataRezultat(st) {
     void fundal.offsetWidth;
     fundal.querySelector('.tb-foaie').classList.add('tb-intra-foaie');
     if (final && !plecat) {
+      // victoria intră în clasament (o singură dată pentru jocul ăsta)
+      if (st.castigator === 'eu' && typeof recordWinOdata === 'function') {
+        recordWinOdata('tabinet', `${st.roomCode}:${st.runda}:${st.scor.eu}-${st.scor.el}`);
+      }
       if (st.castigator === 'eu' && window.CardFX) CardFX.celebrate('Ai câștigat! 🏆');
       else if (window.Sunet) Sunet.play('infrangere');
     } else if (!plecat && window.Sunet) {
