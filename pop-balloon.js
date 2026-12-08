@@ -99,12 +99,14 @@ async function startBalloonGame() {
         const tryFinish = () => {
             if (gameEnded) return;
             if (totalMissed >= maxMissed) {
+                if (typeof sunetSite === 'function') sunetSite('infrangere');
                 endGame('Au scăpat 3 baloane nesparte. Jocul s-a terminat! Scor: ' + totalPopped + ' 🎈');
                 return;
             }
             if (cursor >= shuffled.length && activeBalloons === 0) {
                 // jocul terminat cu succes → 1 punct
                 if (typeof recordWin === 'function') recordWin('balloon');
+                if (typeof sunetSite === 'function') sunetSite('victorie');
                 endGame('Ai spart toate baloanele! Scor final: ' + totalPopped + ' 🎉❤️');
                 return;
             }
@@ -207,6 +209,8 @@ async function startBalloonGame() {
                     if (wasMissed) {
                         remainingInBatch -= 1;
                         totalMissed += 1;
+                        // a scăpat un balon (o inimă pierdută)
+                        if (totalMissed < maxMissed && typeof sunetSite === 'function') sunetSite('nepereche');
                         updateUI();
                     }
                     balloon.remove();
@@ -223,6 +227,7 @@ async function startBalloonGame() {
                 // click/tap → sparge balonul
                 balloon.addEventListener('click', () => {
                     if (balloon.classList.contains('popped')) return;
+                    if (typeof sunetSite === 'function') sunetSite('balon');
 
                     const url = balloon.dataset.photoUrl;
                     if (url) {

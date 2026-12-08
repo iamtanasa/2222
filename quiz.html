@@ -253,6 +253,7 @@
                 card.querySelector('.quiz-btn').disabled = true;
                 card.classList.add('quiz-solved');
                 if (successBadge) successBadge.style.display = 'block';
+                if (typeof sunetSite === 'function') sunetSite('corect');
 
                 revealPart(index);
                 solved++;
@@ -269,11 +270,13 @@
                             }, 50);
                         }
                         playEffect('sparkles');
+                        if (typeof sunetSite === 'function') sunetSite('magie');
                     }, 800);
                 } else {
                     showNextRiddle(index);
                 }
             } else {
+                if (typeof sunetSite === 'function') sunetSite('gresit');
                 shakeCard(card);
             }
         }
@@ -305,7 +308,10 @@
                     setTimeout(function() { finalMsg.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 100);
                 }
                 playEffect('hearts');
+                if (typeof sunetSite === 'function') sunetSite('victorie');
+                if (typeof sunetSite === 'function') sunetSite('inima', 0.9);
             } else {
+                if (typeof sunetSite === 'function') sunetSite('gresit');
                 shakeCard(finalCard);
             }
         }

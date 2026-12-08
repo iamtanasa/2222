@@ -168,6 +168,7 @@
         }
 
         function showRandomMessage() {
+            if (typeof sunetSite === 'function') sunetSite('magie');
             const container = document.getElementById('random-message');
             if (!container) return;
 
@@ -265,6 +266,7 @@
         }
 
         async function showAdevaratulMesaj() {
+            if (typeof sunetSite === 'function') sunetSite('inima');
             var today = getTodayString();
             var storedDate = localStorage.getItem(ADEV_STORAGE_DATE);
             var storedMsg = localStorage.getItem(ADEV_STORAGE_MSG);
@@ -542,10 +544,12 @@
         }
 
         function closeExpiredOverlay() {
+            if (typeof sunetSite === 'function') sunetSite('inchide');
             document.getElementById('expired-overlay').style.display = 'none';
         }
 
         function openPreview(msg) {
+            if (typeof sunetSite === 'function') sunetSite('galerie');
             document.getElementById('expired-overlay').style.display = 'none';
             var overlay = document.getElementById('msg-preview-overlay');
             document.getElementById('preview-title').textContent = msg.title || '💌 Un mesaj special pentru tine';
@@ -584,6 +588,7 @@
         }
 
         function closePreview() {
+            if (typeof sunetSite === 'function') sunetSite('inchide');
             document.getElementById('msg-preview-overlay').style.display = 'none';
             document.getElementById('preview-effects-canvas').innerHTML = '';
             document.getElementById('expired-overlay').style.display = 'flex';

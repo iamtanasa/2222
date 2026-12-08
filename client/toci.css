@@ -1,0 +1,268 @@
+/* client/toci.css — Toci: locurile de pe masă (casa, pachetul, teancurile) și butonul „Toci!”.
+   Scorul, pastila, regulile și foile vin din tabinet.css. */
+
+.tc-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.tc-rand {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+/* un loc de carte: cu fața, cu spatele sau gol (contur punctat) */
+.tc-loc {
+  position: relative;
+  width: 54px;
+  aspect-ratio: 240 / 347;
+  border-radius: 6px;
+  -webkit-tap-highlight-color: transparent;
+}
+.tc-loc .card-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  box-shadow: 0 3px 8px rgba(60, 30, 10, 0.35);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tc-loc.tc-gol {
+  border: 2px dashed var(--masa-pastila-contur);
+  background: rgba(255, 255, 255, 0.18);
+}
+.tc-loc.tc-gol::after {
+  content: attr(data-gol);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  color: var(--masa-text);
+  opacity: 0.35;
+}
+.tc-loc[data-suit="heart"].tc-gol::after,
+.tc-loc[data-suit="diamond"].tc-gol::after { color: #c8203a; }
+
+.tc-stiva {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.tc-eticheta {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--masa-text);
+  text-shadow: var(--masa-text-umbra);
+  opacity: 0.8;
+  white-space: nowrap;
+}
+.tc-n {
+  position: absolute;
+  top: -7px;
+  right: -9px;
+  z-index: 2;
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+  background: #2a1a1a;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  font-variant-numeric: tabular-nums;
+}
+.tc-n:empty { display: none; }
+.tc-mic .tc-loc { width: 38px; }
+
+/* casa: patru locuri, câte unul pe culoare */
+.tc-casa {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 16px;
+  background: var(--masa-pastila);
+  box-shadow: inset 0 0 0 1px var(--masa-pastila-contur);
+  cursor: pointer;
+}
+.tc-casa-titlu {
+  margin-bottom: -4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--masa-text);
+  text-shadow: var(--masa-text-umbra);
+  opacity: 0.75;
+  text-align: center;
+}
+
+/* pachetul și cartea trasă */
+.tc-loc.tc-atinge { cursor: pointer; animation: tcAtinge 1.6s ease-in-out infinite; }
+@keyframes tcAtinge {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.tc-loc.tc-atinge .card-img {
+  box-shadow: 0 0 0 3px var(--masa-accent-a), 0 8px 16px var(--masa-accent-umbra);
+}
+#tc-trasa { width: 64px; }
+#tc-trasa.tc-a-mea .card-img {
+  box-shadow: 0 0 0 3px #ffc93c, 0 0 16px rgba(255, 190, 40, 0.8), 0 8px 14px rgba(60, 30, 10, 0.35);
+}
+.tc-teanc { cursor: pointer; }
+
+/* cele trei butoane: unde pui cartea trasă (lângă ea, una sub alta) */
+.tc-actiuni {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-self: center;
+  width: 96px;
+  gap: 5px;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.tc-actiuni.tc-arata { visibility: visible; opacity: 1; }
+.tb-pagina .tc-btn {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 7px 8px;
+  text-align: left;
+  border: none;
+  border-radius: 999px;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #fff;
+  background: linear-gradient(180deg, var(--masa-accent-a), var(--masa-accent-b));
+  box-shadow: 0 4px 12px var(--masa-accent-umbra);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tb-pagina .tc-btn:hover { transform: none; filter: none; }
+.tb-pagina .tc-btn:active { transform: scale(0.94); }
+.tb-pagina .tc-btn.tc-btn-2 {
+  color: var(--masa-text);
+  background: var(--masa-pastila);
+  box-shadow: inset 0 0 0 1px var(--masa-pastila-contur);
+}
+
+/* butonul „Toci!”: rotund, roșu, cu bara de timp dedesubt */
+.tb-pagina .tc-toci {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 9500;
+  width: 68px;
+  height: 68px;
+  margin: 0;
+  padding: 0;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  overflow: hidden;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 0.95rem;
+  font-weight: 800;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #fff;
+  background: radial-gradient(circle at 40% 35%, #ff5d73, #c8102e 70%);
+  box-shadow: 0 6px 18px rgba(200, 16, 46, 0.55);
+  cursor: pointer;
+  animation: tcToci 0.7s ease-in-out infinite alternate;
+  -webkit-tap-highlight-color: transparent;
+}
+.tb-pagina .tc-toci:active { transform: scale(0.9); }
+.tc-toci-timp {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: #ffd166;
+  transform-origin: left;
+}
+@keyframes tcTimp { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes tcToci {
+  from { transform: rotate(var(--tc-rot, 0deg)) scale(1); }
+  to { transform: rotate(var(--tc-rot, 0deg)) scale(1.08); }
+}
+
+.tc-final-text { margin: 0 0 6px; font-size: 0.95rem; }
+
+@media (min-width: 768px) {
+  .tc-loc { width: 66px; }
+  #tc-trasa { width: 78px; }
+  .tc-mic .tc-loc { width: 46px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-loc.tc-atinge, .tb-pagina .tc-toci { animation: none; }
+}
+
+/* masa mai joasă pe telefon: casa și teancul celuilalt puțin mai mici */
+.tc-casa .tc-loc { width: 48px; }
+.tc-el-stiva .tc-loc { width: 46px; }
+.tc-rand { gap: 10px; }
+@media (min-width: 768px) {
+  .tc-casa .tc-loc { width: 60px; }
+  .tc-el-stiva .tc-loc { width: 58px; }
+}
+
+/* loc pentru bulina cu numărul de cărți, ca să nu intre peste textul de deasupra */
+.tc-rand { padding-top: 9px; }
+
+/* ---------------- tragerea cu degetul ---------------- */
+#tc-trasa, #tc-teanc-eu {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none; /* fără meniul „Salvează imaginea” la apăsare lungă */
+}
+#tc-trasa.tc-a-mea, #tc-teanc-eu.tc-se-trage { cursor: grab; }
+#tc-trasa.tc-a-mea { animation: tcAtinge 1.6s ease-in-out infinite; }
+.tc-loc.tc-ridicat .card-img { opacity: 0.22; box-shadow: none !important; }
+.tc-ridicat { animation: none !important; }
+.tc-clona {
+  position: fixed;
+  z-index: 9400;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 14px 18px rgba(40, 10, 0, 0.35));
+}
+.tc-clona .card-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+}
+.tc-clona.tc-gresit .card-img {
+  box-shadow: 0 0 0 3px #e03131, 0 0 18px rgba(224, 49, 49, 0.75);
+}
+/* locul peste care e degetul (nu spune dacă mutarea e bună) */
+.tc-casa, .tc-teanc { transition: box-shadow 0.15s ease, transform 0.15s ease; }
+.tc-casa.tc-tinta {
+  box-shadow: inset 0 0 0 2px var(--masa-accent-a), 0 0 0 4px rgba(255, 209, 102, 0.55);
+}
+.tc-teanc.tc-tinta {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px var(--masa-accent-a), 0 0 0 7px rgba(255, 209, 102, 0.5);
+}

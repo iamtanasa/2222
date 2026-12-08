@@ -792,6 +792,7 @@
     function rainHearts() {
         var canvas = document.getElementById('effects-canvas');
         if (!canvas) return;
+        if (typeof sunetSite === 'function') sunetSite('inima');
 
         var chars = ['❤️', '💕', '💖', '💗', '💓', '💝', '💞', '🥰'];
 
@@ -840,10 +841,12 @@
             cap.textContent = [title, dateText].filter(Boolean).join(' · ');
         }
         box.classList.add('open');
+        if (typeof sunetSite === 'function') sunetSite('foaie');
     }
 
     function closeLightbox() {
         var box = document.getElementById('drum-lightbox');
+        if (box && box.classList.contains('open')) if (typeof sunetSite === 'function') sunetSite('inchide');
         if (box) box.classList.remove('open');
     }
 })();

@@ -69,6 +69,40 @@ function log(...args) {
   console.log('[SERVER]', ...args);
 }
 
+// ----------------------- IEȘIREA DIN JOC + „JOACĂ DIN NOU” -----------------------
+// Cine apasă „Acasă”/„Înapoi” anunță serverul (leave_game) și e scos imediat din
+// cameră, ca celălalt să afle pe loc. Când rămâi singur, „Joacă din nou” nu pornește
+// un joc cu cineva care nu mai e acolo: camera trece în „așteptare” și celălalt
+// primește o invitație; când o acceptă, jocul pornește pentru amândoi.
+
+function jucatorConectat(player) {
+  return !!(player && player.ws && player.ws.readyState === WebSocket.OPEN);
+}
+
+// Dacă jucătorul de pe locul `key` nu mai e conectat, îi eliberăm locul și îi
+// reținem numele (ca să-i spunem celuilalt cine a ieșit). Întoarce true dacă locul
+// e liber acum.
+function elibereazaLoculPlecat(room, key) {
+  const player = room.players[key];
+  if (!player) return true;
+  if (jucatorConectat(player)) return false;
+  room.leftName = player.name;
+  room.players[key] = null;
+  return true;
+}
+
+// Numele celui care a ieșit, doar cât locul lui e încă liber.
+function numePlecat(room, opponent) {
+  return opponent ? null : room.leftName || null;
+}
+
+// Tabinet: logica e în server/tabinet.js
+const tabinet = require('./tabinet')({ send, WebSocket, elibereazaLoculPlecat, numePlecat });
+const tabinetRooms = tabinet.rooms;
+// Toci: logica e în server/toci.js
+const toci = require('./toci')({ send, WebSocket, elibereazaLoculPlecat, numePlecat });
+const tociRooms = toci.rooms;
+
 function generateRoomCode() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   let code = '';
@@ -81,6 +115,8 @@ function generateRoomCode() {
   if (macaoRooms.has(code)) return generateRoomCode();
   if (razboiRooms.has(code)) return generateRoomCode();
   if (trianglesRooms.has(code)) return generateRoomCode();
+  if (tabinetRooms.has(code)) return generateRoomCode();
+  if (tociRooms.has(code)) return generateRoomCode();
   return code;
 }
 
@@ -164,6 +200,7 @@ function buildMemoryState(room, sideKey) {
     mode: room.mode,
     youName: you ? you.name : null,
     opponentName: opponent ? opponent.name : null,
+    opponentLeftName: numePlecat(room, opponent),
     currentTurn: currentTurnForClient,
     yourScore,
     opponentScore,
@@ -222,6 +259,7 @@ function buildMacaoState(room, seat) {
     status: room.status,
     youName: you ? you.name : null,
     opponentName: opponent ? opponent.name : null,
+    opponentLeftName: numePlecat(room, opponent),
     yourTurn: room.currentTurn === seat,
     pendingDraw: room.pendingDraw || 0,
     attackActive: room.attackActive || false,
@@ -231,6 +269,7 @@ function buildMacaoState(room, seat) {
     freePlay,
     yourHand: youHand,
     opponentCardCount: (room.hands[otherSeat] || []).length,
+    masa: room.masa || null,
     drawPileCount: room.drawPile.length,
     topDiscard: topDiscard
       ? { id: topDiscard.id, rank: topDiscard.rank, suit: topDiscard.suit }
@@ -336,6 +375,20 @@ function dealRazboiInitial(room) {
   room.status = 'active';
 }
 
+// Masa de joc (Macao, Război): cine o schimbă, o schimbă la amândoi.
+// Rămâne a camerei și la reconectare sau la „Joacă din nou”.
+const MESE_DE_JOC = ['ie', 'postav', 'noapte', 'vin', 'roz'];
+function handleMasaSet(ws, masa) {
+  if (!MESE_DE_JOC.includes(masa)) return;
+  const found = findMacaoPlayer(ws) || findRazboiPlayer(ws) || tabinet.findPlayer(ws) || toci.findPlayer(ws);
+  if (!found) return;
+  found.room.masa = masa;
+  ['p1', 'p2'].forEach((s) => {
+    const p = found.room.players[s];
+    if (p && p.ws && p.ws.readyState === WebSocket.OPEN) send(p.ws, { type: 'masa', masa });
+  });
+}
+
 function buildRazboiState(room, seat) {
   const you = room.players[seat];
   const otherSeat = seat === 'p1' ? 'p2' : 'p1';
@@ -356,6 +409,7 @@ function buildRazboiState(room, seat) {
     status: room.status,
     youName: you ? you.name : null,
     opponentName: opponent ? opponent.name : null,
+    opponentLeftName: numePlecat(room, opponent),
     yourDeckCount: room.decks && room.decks[seat] ? room.decks[seat].length : 0,
     opponentDeckCount: room.decks && room.decks[otherSeat] ? room.decks[otherSeat].length : 0,
     lastYouCard: lastYou ? { id: lastYou.id, rank: lastYou.rank, suit: lastYou.suit } : null,
@@ -365,6 +419,7 @@ function buildRazboiState(room, seat) {
     inWar: !!room.inWar,
     roundWinner: room.lastRoundWinner ? (room.lastRoundWinner === seat ? 'you' : 'opponent') : null,
     requiredPresses,
+    masa: room.masa || null,
   };
 }
 
@@ -605,6 +660,7 @@ function buildTrianglesState(room, seat) {
     status: room.status,
     youName: you ? you.name : null,
     opponentName: opponent ? opponent.name : null,
+    opponentLeftName: numePlecat(room, opponent),
     yourTurn: room.currentTurn === seat,
     yourScore,
     opponentScore,
@@ -1324,6 +1380,7 @@ function buildHangmanState(room, roleKey) {
     status: room.status,
     youName: you ? you.name : null,
     opponentName: opponent ? opponent.name : null,
+    opponentLeftName: numePlecat(room, opponent),
     role: roleKey,
     guessedLetters: room.guessedLetters,
     wrongGuesses: room.wrongGuesses,
@@ -1361,6 +1418,7 @@ function buildStateFor(room, playerKey) {
     status: room.status,
     youName: you ? you.name : null,
     opponentName: opponent ? opponent.name : null,
+    opponentLeftName: numePlecat(room, opponent),
     currentTurn: room.currentTurn,
     isYourTurn: room.currentTurn === playerKey && room.status === 'active',
     yourSecretSet: !!(you && you.secret),
@@ -1475,6 +1533,9 @@ function handleMemoryJoinRoom(ws, roomCode, playerName, mode) {
     return;
   }
 
+  // a intrat cineva pe locul liber: nu mai e nimeni „plecat”
+  if (room.players.a && room.players.b) room.leftName = null;
+
   if (room.players.a && room.players.b && room.status !== 'active' && room.status !== 'finished') {
     setupMemoryBoard(room);
   }
@@ -1570,7 +1631,10 @@ function handleMemoryFlip(ws, index) {
       const prevTurn = sideKey;
       const otherKey = sideKey === 'a' ? 'b' : 'a';
 
+      const boardRef = room.board;
       setTimeout(() => {
+        // între timp jocul s-a terminat / a fost repornit: nu mai atingem tabla
+        if (room.board !== boardRef || room.status !== 'active') return;
         const [ii1, ii2] = room.tempFlips || [];
         if (
           Array.isArray(room.board) &&
@@ -1599,15 +1663,33 @@ function handleMemoryPlayAgain(ws) {
     return;
   }
 
-  const { room } = found;
+  const { room, sideKey } = found;
 
-  if (!room.players.a || !room.players.b) {
-    send(ws, { type: 'memory_error', message: 'Avem nevoie de doi jucatori pentru rematch.' });
+  // jocul a pornit deja (a apăsat și celălalt) sau așteptăm deja: nu-l repornim
+  if (room.status === 'active' || room.status === 'waiting') {
+    broadcastMemoryState(room);
     return;
   }
 
+  if (elibereazaLoculPlecat(room, sideKey === 'a' ? 'b' : 'a')) {
+    resetMemoryRoom(room);
+    broadcastMemoryState(room);
+    return;
+  }
+
+  room.leftName = null;
   setupMemoryBoard(room);
   broadcastMemoryState(room);
+}
+
+// Camera rămâne cu un singur jucător, care așteaptă (celălalt primește invitație).
+function resetMemoryRoom(room) {
+  room.status = 'waiting';
+  room.board = [];
+  room.scores = { a: 0, b: 0 };
+  room.currentTurn = null;
+  room.tempFlips = [];
+  room.totalPairs = 0;
 }
 
 // ----------------------- MACAO MESAJE -----------------------
@@ -1664,6 +1746,9 @@ function handleMacaoJoinRoom(ws, roomCode, playerName) {
     send(ws, { type: 'macao_error', message: 'Camera este deja plina.' });
     return;
   }
+
+  // a intrat cineva pe locul liber: nu mai e nimeni „plecat”
+  if (room.players.p1 && room.players.p2) room.leftName = null;
 
   if (room.players.p1 && room.players.p2 && room.status !== 'active' && room.status !== 'finished') {
     dealMacaoInitial(room);
@@ -1740,15 +1825,36 @@ function handleMacaoPlayAgain(ws) {
     return;
   }
 
-  const { room } = found;
+  const { room, seat } = found;
 
-  if (!room.players.p1 || !room.players.p2) {
-    send(ws, { type: 'macao_error', message: 'Avem nevoie de doi jucatori pentru rematch.' });
+  if (room.status === 'active' || room.status === 'waiting') {
+    broadcastMacaoState(room);
     return;
   }
 
+  if (elibereazaLoculPlecat(room, seat === 'p1' ? 'p2' : 'p1')) {
+    resetMacaoRoom(room);
+    broadcastMacaoState(room);
+    return;
+  }
+
+  room.leftName = null;
   dealMacaoInitial(room);
   broadcastMacaoState(room);
+}
+
+function resetMacaoRoom(room) {
+  room.status = 'waiting';
+  room.hands = { p1: [], p2: [] };
+  room.drawPile = [];
+  room.discardPile = [];
+  room.currentTurn = null;
+  room.pendingDraw = 0;
+  room.attackActive = false;
+  room.pendingSuitChoice = null;
+  room.demandedSuit = null;
+  room.skipTurns = { p1: 0, p2: 0 };
+  room.freePlaySeat = null;
 }
 
 // ----------------------- RAZBOI MESAJE -----------------------
@@ -1804,6 +1910,9 @@ function handleRazboiJoinRoom(ws, roomCode, playerName) {
     return;
   }
 
+  // a intrat cineva pe locul liber: nu mai e nimeni „plecat”
+  if (room.players.p1 && room.players.p2) room.leftName = null;
+
   if (room.players.p1 && room.players.p2 && room.status !== 'active' && room.status !== 'finished') {
     dealRazboiInitial(room);
   }
@@ -1842,15 +1951,37 @@ function handleRazboiPlayAgain(ws) {
     return;
   }
 
-  const { room } = found;
+  const { room, seat } = found;
 
-  if (!room.players.p1 || !room.players.p2) {
-    send(ws, { type: 'razboi_error', message: 'Avem nevoie de doi jucatori pentru rematch.' });
+  if (room.status === 'active' || room.status === 'waiting') {
+    broadcastRazboiState(room);
     return;
   }
 
+  if (elibereazaLoculPlecat(room, seat === 'p1' ? 'p2' : 'p1')) {
+    resetRazboiRoom(room);
+    broadcastRazboiState(room);
+    return;
+  }
+
+  room.leftName = null;
   dealRazboiInitial(room);
   broadcastRazboiState(room);
+}
+
+function resetRazboiRoom(room) {
+  room.status = 'waiting';
+  room.decks = { p1: [], p2: [] };
+  room.battlePile = [];
+  room.lastCards = { p1: null, p2: null };
+  room.lastMessage = null;
+  room.lastRoundWinner = null;
+  room.roundLock = false;
+  room.phase = 'normal';
+  room.inWar = false;
+  room.warValue = 0;
+  room.warDrawRequired = null;
+  room.drawCount = { p1: 0, p2: 0 };
 }
 
 // ----------------------- TRIANGLES MESAJE -----------------------
@@ -1911,6 +2042,9 @@ function handleTrianglesJoinRoom(ws, roomCode, playerName, mode) {
     send(ws, { type: 'triangles_error', message: 'Camera este deja plina.' });
     return;
   }
+
+  // a intrat cineva pe locul liber: nu mai e nimeni „plecat”
+  if (room.players.p1 && room.players.p2) room.leftName = null;
 
   if (room.players.p1 && room.players.p2 && room.status !== 'active' && room.status !== 'finished') {
     startTrianglesGame(room);
@@ -2078,15 +2212,32 @@ function handleTrianglesPlayAgain(ws) {
     return;
   }
 
-  const { room } = found;
+  const { room, seat } = found;
 
-  if (!room.players.p1 || !room.players.p2) {
-    send(ws, { type: 'triangles_error', message: 'Avem nevoie de doi jucatori pentru rematch.' });
+  if (room.status === 'active' || room.status === 'waiting') {
+    broadcastTrianglesState(room);
     return;
   }
 
+  if (elibereazaLoculPlecat(room, seat === 'p1' ? 'p2' : 'p1')) {
+    resetTrianglesRoom(room);
+    broadcastTrianglesState(room);
+    return;
+  }
+
+  room.leftName = null;
   startTrianglesGame(room);
   broadcastTrianglesState(room);
+}
+
+function resetTrianglesRoom(room) {
+  room.status = 'waiting';
+  room.points = [];
+  room.lines = [];
+  room.triangles = [];
+  room.scores = { p1: 0, p2: 0 };
+  room.currentTurn = null;
+  room.linesRemaining = 0;
 }
 
 function handleTrianglesForceEnd(ws) {
@@ -2155,6 +2306,9 @@ function handleHangmanJoinRoom(ws, roomCode, playerName) {
     send(ws, { type: 'hangman_error', message: 'Camera este deja plina.' });
     return;
   }
+
+  // a intrat cineva pe locul liber: nu mai e nimeni „plecat”
+  if (room.players.setter && room.players.guesser) room.leftName = null;
 
   if (room.players.setter && room.players.guesser) {
     room.status = room.secretWord ? 'active' : 'waiting_word';
@@ -2311,7 +2465,26 @@ function handleHangmanPlayAgain(ws) {
     send(ws, { type: 'hangman_error', message: 'Nu esti intr-o camera.' });
     return;
   }
-  const { room } = found;
+  const { room, roleKey } = found;
+
+  // „Joacă din nou” merge doar după un joc terminat (sau după ce a ieșit celălalt);
+  // altfel două apăsări (una de la fiecare) ar inversa rolurile de două ori.
+  if (room.status !== 'finished' && room.status !== 'opponent_left') {
+    broadcastHangmanState(room);
+    return;
+  }
+
+  if (elibereazaLoculPlecat(room, roleKey === 'setter' ? 'guesser' : 'setter')) {
+    room.secretWord = null;
+    room.guessedLetters = [];
+    room.wrongGuesses = 0;
+    room.headVariant = 0;
+    room.status = 'waiting';
+    broadcastHangmanState(room);
+    return;
+  }
+
+  room.leftName = null;
 
   // la fiecare rematch schimbam rolurile: cel care ghicea devine gazda si invers
   const oldSetter = room.players.setter;
@@ -2369,6 +2542,9 @@ function handleJoinRoom(ws, roomCode, playerName) {
     send(ws, { type: 'error', message: 'Camera este deja plină.' });
     return;
   }
+
+  // a intrat cineva pe locul liber: nu mai e nimeni „plecat”
+  if (room.players.player1 && room.players.player2) room.leftName = null;
 
   if (room.players.player1 && room.players.player2) {
     // la revenirea cuiva în timpul jocului, jocul continuă de unde a rămas
@@ -2479,6 +2655,8 @@ function handleDisconnect(ws) {
   const found = findPlayer(ws);
   if (found) {
     const { room, playerKey } = found;
+    const plecat = room.players[playerKey];
+    room.leftName = plecat ? plecat.name : null;
     room.players[playerKey] = null;
 
     const otherKey = playerKey === 'player1' ? 'player2' : 'player1';
@@ -2496,7 +2674,7 @@ function handleDisconnect(ws) {
 
       send(opponent.ws, {
         type: 'error',
-        message: 'Adversarul a ieșit din joc. Poți porni un joc nou.',
+        message: `${room.leftName || 'Adversarul'} a ieșit din joc.`,
       });
       broadcastState(room);
     }
@@ -2506,6 +2684,8 @@ function handleDisconnect(ws) {
   handleMacaoDisconnect(ws);
   handleRazboiDisconnect(ws);
   handleTrianglesDisconnect(ws);
+  tabinet.handleDisconnect(ws);
+  toci.handleDisconnect(ws);
 }
 
 function handleHangmanDisconnect(ws) {
@@ -2513,6 +2693,8 @@ function handleHangmanDisconnect(ws) {
   if (!found) return;
 
   const { room, roleKey } = found;
+  const plecat = room.players[roleKey];
+  room.leftName = plecat ? plecat.name : null;
   room.players[roleKey] = null;
 
   const otherKey = roleKey === 'setter' ? 'guesser' : 'setter';
@@ -2527,7 +2709,7 @@ function handleHangmanDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'hangman_error',
-    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
+    message: `${room.leftName || 'Adversarul'} a ieșit din joc.`,
   });
   broadcastHangmanState(room);
 }
@@ -2537,6 +2719,8 @@ function handleMemoryDisconnect(ws) {
   if (!found) return;
 
   const { room, sideKey } = found;
+  const plecat = room.players[sideKey];
+  room.leftName = plecat ? plecat.name : null;
   room.players[sideKey] = null;
 
   const otherKey = sideKey === 'a' ? 'b' : 'a';
@@ -2551,7 +2735,7 @@ function handleMemoryDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'memory_error',
-    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
+    message: `${room.leftName || 'Adversarul'} a ieșit din joc.`,
   });
   broadcastMemoryState(room);
 }
@@ -2561,6 +2745,8 @@ function handleMacaoDisconnect(ws) {
   if (!found) return;
 
   const { room, seat } = found;
+  const plecat = room.players[seat];
+  room.leftName = plecat ? plecat.name : null;
   room.players[seat] = null;
 
   const otherSeat = seat === 'p1' ? 'p2' : 'p1';
@@ -2575,7 +2761,7 @@ function handleMacaoDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'macao_error',
-    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
+    message: `${room.leftName || 'Adversarul'} a ieșit din joc.`,
   });
   broadcastMacaoState(room);
 }
@@ -2585,6 +2771,8 @@ function handleRazboiDisconnect(ws) {
   if (!found) return;
 
   const { room, seat } = found;
+  const plecat = room.players[seat];
+  room.leftName = plecat ? plecat.name : null;
   room.players[seat] = null;
 
   const otherSeat = seat === 'p1' ? 'p2' : 'p1';
@@ -2599,7 +2787,7 @@ function handleRazboiDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'razboi_error',
-    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
+    message: `${room.leftName || 'Adversarul'} a ieșit din joc.`,
   });
   broadcastRazboiState(room);
 }
@@ -2609,6 +2797,8 @@ function handleTrianglesDisconnect(ws) {
   if (!found) return;
 
   const { room, seat } = found;
+  const plecat = room.players[seat];
+  room.leftName = plecat ? plecat.name : null;
   room.players[seat] = null;
 
   const otherSeat = seat === 'p1' ? 'p2' : 'p1';
@@ -2623,7 +2813,7 @@ function handleTrianglesDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'triangles_error',
-    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
+    message: `${room.leftName || 'Adversarul'} a ieșit din joc.`,
   });
   broadcastTrianglesState(room);
 }
@@ -2637,8 +2827,23 @@ function handleRematch(ws) {
 
   const { room, playerKey } = found;
 
+  // celălalt a ieșit: rămâi în cameră și îi trimitem o invitație
+  if (room.status === 'finished' || room.status === 'opponent_left') {
+    if (elibereazaLoculPlecat(room, playerKey === 'player1' ? 'player2' : 'player1')) {
+      const me = room.players[playerKey];
+      me.secret = null;
+      me.guesses = [];
+      room.currentTurn = null;
+      room.status = 'waiting';
+      room.rematchRequests = { player1: false, player2: false };
+      broadcastState(room);
+      return;
+    }
+  }
+
   if (room.status !== 'finished') {
-    send(ws, { type: 'error', message: 'Rematch-ul este disponibil doar după terminarea jocului.' });
+    // ex: a apăsat și celălalt, iar jocul nou a început deja
+    broadcastState(room);
     return;
   }
 
@@ -2659,6 +2864,7 @@ function handleRematch(ws) {
     });
 
     room.currentTurn = null;
+    room.leftName = null;
     room.status = room.players.player1 && room.players.player2 ? 'waiting_secrets' : 'waiting';
     room.rematchRequests.player1 = false;
     room.rematchRequests.player2 = false;
@@ -2676,6 +2882,8 @@ const REJOIN_ROOMS = {
   macao_join_room: macaoRooms,
   razboi_join_room: razboiRooms,
   triangles_join_room: trianglesRooms,
+  tabinet_join_room: tabinetRooms,
+  toci_join_room: tociRooms,
 };
 
 function handleMessage(ws, msg) {
@@ -2789,6 +2997,42 @@ function handleMessage(ws, msg) {
     case 'razboi_play_again':
       handleRazboiPlayAgain(ws);
       break;
+    case 'masa_set':
+      handleMasaSet(ws, msg.masa);
+      break;
+    case 'tabinet_create_room':
+      tabinet.handleCreateRoom(ws, generateRoomCode);
+      break;
+    case 'tabinet_join_room':
+      tabinet.handleJoinRoom(ws, msg.roomCode, msg.playerName, msg.mode);
+      break;
+    case 'tabinet_play':
+      tabinet.handlePlay(ws, msg.cardId, msg.take);
+      break;
+    case 'tabinet_next':
+      tabinet.handleNext(ws);
+      break;
+    case 'tabinet_play_again':
+      tabinet.handlePlayAgain(ws);
+      break;
+    case 'toci_create_room':
+      toci.handleCreateRoom(ws, generateRoomCode);
+      break;
+    case 'toci_join_room':
+      toci.handleJoinRoom(ws, msg.roomCode, msg.playerName);
+      break;
+    case 'toci_draw':
+      toci.handleDraw(ws);
+      break;
+    case 'toci_put':
+      toci.handlePut(ws, msg.sursa, msg.unde);
+      break;
+    case 'toci_call':
+      toci.handleToci(ws);
+      break;
+    case 'toci_play_again':
+      toci.handlePlayAgain(ws);
+      break;
     default:
       send(ws, { type: 'error', message: 'Tip de mesaj necunoscut.' });
   }
@@ -2806,6 +3050,8 @@ const INVITE_GAMES = [
   { game: 'macao', map: macaoRooms },
   { game: 'razboi', map: razboiRooms },
   { game: 'triangles', map: trianglesRooms },
+  { game: 'tabinet', map: tabinetRooms },
+  { game: 'toci', map: tociRooms },
 ];
 const presenceClients = new Set();
 
@@ -2870,6 +3116,25 @@ function handlePresenceHello(ws, name) {
 const HEARTBEAT_INTERVAL_MS = 25000;
 // Cât așteptăm un jucător deconectat să revină înainte să-l scoatem din joc.
 const RECONECTARE_MS = 30000;
+// Cât așteptăm când pagina jocului a fost închisă (refresh / „înapoi” al telefonului):
+// un refresh revine în câteva secunde; dacă nu revine, chiar a plecat.
+const PLECARE_JOC_ACTIV_MS = 15000;
+const PLECARE_JOC_TERMINAT_MS = 2500;
+
+// E jucătorul la mijlocul unui joc (unde o reconectare contează)?
+function eInJocActiv(ws) {
+  const verificari = [
+    [findPlayer(ws), ['active', 'waiting_secrets']],
+    [findHangmanPlayer(ws), ['active', 'waiting_word']],
+    [findMemoryPlayer(ws), ['active']],
+    [findMacaoPlayer(ws), ['active']],
+    [findRazboiPlayer(ws), ['active']],
+    [findTrianglesPlayer(ws), ['active']],
+    [tabinet.findPlayer(ws), ['active', 'round_over']],
+    [toci.findPlayer(ws), ['active']],
+  ];
+  return verificari.some(([gasit, stari]) => gasit && stari.includes(gasit.room.status));
+}
 
 wss.on('connection', (ws) => {
   log('Client conectat');
@@ -2903,6 +3168,20 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // Ieșire din joc. Cu „soft” (pagina se închide: refresh sau „înapoi”) doar
+    // scurtăm așteptarea de la deconectare; altfel (butonul „Acasă”/„Înapoi”)
+    // jucătorul iese pe loc și celălalt află imediat.
+    if (parsed && parsed.type === 'leave_game') {
+      try {
+        if (parsed.soft) ws.aPlecatDinJoc = true;
+        else handleDisconnect(ws);
+      } catch (err) {
+        console.error('[SERVER] Eroare la ieșirea din joc', err && err.stack ? err.stack : err);
+      }
+      scheduleInvitesUpdate();
+      return;
+    }
+
     // O eroare într-un joc afectează doar mesajul respectiv, nu tot serverul.
     try {
       handleMessage(ws, parsed);
@@ -2923,6 +3202,10 @@ wss.on('connection', (ws) => {
     // refresh). Dacă revine în RECONECTARE_MS, jocul continuă de unde a rămas
     // (la revenire, jocul îi mută jucătorul pe conexiunea nouă, iar aici nu mai
     // găsim nimic de scos). Dacă nu revine, celălalt află că a ieșit.
+    let asteptare = RECONECTARE_MS;
+    try {
+      if (ws.aPlecatDinJoc) asteptare = eInJocActiv(ws) ? PLECARE_JOC_ACTIV_MS : PLECARE_JOC_TERMINAT_MS;
+    } catch (_) {}
     setTimeout(() => {
       try {
         handleDisconnect(ws);
@@ -2930,7 +3213,7 @@ wss.on('connection', (ws) => {
         console.error('[SERVER] Eroare la deconectare', err && err.stack ? err.stack : err);
       }
       scheduleInvitesUpdate();
-    }, RECONECTARE_MS);
+    }, asteptare);
   });
 
   ws.on('error', (err) => {

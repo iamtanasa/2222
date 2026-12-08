@@ -9,9 +9,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Bulls &amp; Cows - Joc</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../style.css?v=14" />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../style.css?v=15" />
   <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="bulls.css?v=4" />
 </head>
 <body class="page-entry" data-page="game">
   <div class="bulls-container">
@@ -19,98 +20,89 @@
 
     <div class="bulls-icon">&#128002;</div>
     <h1>Bulls &amp; Cows</h1>
-    
 
-    <div class="glass-card bulls-card" id="game-root">
-      <div class="section">
-        <h2 class="section-title">Jucători</h2>
-        <p class="status-text" id="status-text">Conectare la server...</p>
-        <p class="player-labels">
-          Tu: <span id="you-name">-</span><br/>
-          Adversar: <span id="opponent-name">-</span>
-        </p>
+    <div class="glass-card bulls-card bc-card" id="game-root">
+      <button type="button" class="bc-help" id="bc-help-btn" aria-label="Reguli" data-sunet="deschide">?</button>
+      <div class="bc-help-pop" id="bc-help" hidden>
+        <p>Ghicește numărul de <b>4 cifre diferite</b> al celuilalt.</p>
+        <p><b>🐂 Bull</b> cifră bună, pe locul bun</p>
+        <p><b>🐄 Cow</b> cifră bună, pe alt loc</p>
+        <p>Atinge cifrele din carnețel: o dată <s>tăiată</s>, de două ori <b class="bc-ok-txt">sigură</b>.</p>
       </div>
 
-      <div id="secret-section" class="section">
-        <h2 class="section-title">Numărul tău secret</h2>
-        <p class="helper-text">Alege 4 cifre DISTINCTE. După ce confirmi, nu vei mai putea schimba numărul.</p>
-        <div class="digit-row">
-          <input id="secret-digit-0" class="digit-input" data-group="secret" type="tel" maxlength="1" inputmode="numeric" />
-          <input id="secret-digit-1" class="digit-input" data-group="secret" type="tel" maxlength="1" inputmode="numeric" />
-          <input id="secret-digit-2" class="digit-input" data-group="secret" type="tel" maxlength="1" inputmode="numeric" />
-          <input id="secret-digit-3" class="digit-input" data-group="secret" type="tel" maxlength="1" inputmode="numeric" />
+      <div class="bc-band">
+        <span class="bc-player" id="you-name">-</span>
+        <span class="bc-sep">·</span>
+        <span class="bc-player" id="opponent-name">…</span>
+      </div>
+      <div class="bc-pill" id="status-text">Conectare…</div>
+
+      <div class="bc-play" id="bc-play">
+        <div class="bc-info">
+          <button type="button" class="bc-mysecret" id="secret-display" hidden data-sunet="tasta" aria-label="Numărul tău">
+            <span class="bc-lock">🔒</span><span id="secret-boxes" class="bc-mini"></span>
+          </button>
+          <div class="bc-opp" id="bc-opp" hidden></div>
         </div>
-        <button id="set-secret-btn" class="btn-secondary secret-confirm">Confirmă numărul</button>
-        <p id="secret-wait-text" class="turn-info" style="margin-top: 8px;"></p>
+
+        <div class="bc-slots" id="bc-slots">
+          <button type="button" class="bc-slot" data-index="0" data-sunet=""></button>
+          <button type="button" class="bc-slot" data-index="1" data-sunet=""></button>
+          <button type="button" class="bc-slot" data-index="2" data-sunet=""></button>
+          <button type="button" class="bc-slot" data-index="3" data-sunet=""></button>
+        </div>
+
+        <div class="bc-keypad" id="bc-keypad">
+          <button type="button" class="bc-key" data-key="1" data-sunet="">1</button>
+          <button type="button" class="bc-key" data-key="2" data-sunet="">2</button>
+          <button type="button" class="bc-key" data-key="3" data-sunet="">3</button>
+          <button type="button" class="bc-key" data-key="4" data-sunet="">4</button>
+          <button type="button" class="bc-key" data-key="5" data-sunet="">5</button>
+          <button type="button" class="bc-key" data-key="6" data-sunet="">6</button>
+          <button type="button" class="bc-key" data-key="7" data-sunet="">7</button>
+          <button type="button" class="bc-key" data-key="8" data-sunet="">8</button>
+          <button type="button" class="bc-key" data-key="9" data-sunet="">9</button>
+          <button type="button" class="bc-key" data-key="0" data-sunet="">0</button>
+        </div>
+        <div class="bc-actions">
+          <button type="button" class="bc-del" id="bc-del" aria-label="Șterge" data-sunet="">⌫</button>
+          <button type="button" class="bc-go" id="bc-go" data-sunet="">Ghicește</button>
+        </div>
+
+        <div class="bc-notes" id="bc-notes" hidden></div>
+        <ul class="bc-history" id="my-moves"></ul>
       </div>
 
-      <div id="game-section" class="section" style="display: none;">
-        <h2 class="section-title">Joc</h2>
-        <p id="turn-info" class="turn-info">Așteptăm ca ambii jucători să trimită numărul secret.</p>
-
-        <div id="secret-display" class="secret-display" style="display: none;">
-          Numărul tău:
-          <div id="secret-boxes" class="digit-boxes"></div>
-        </div>
-
-        <p class="helper-text" style="margin-top: 10px;">Introdu o încercare (4 cifre DISTINCTE):</p>
-        <div class="digit-row guess-boxes">
-          <div class="digit-box guess-box" data-index="0"></div>
-          <div class="digit-box guess-box" data-index="1"></div>
-          <div class="digit-box guess-box" data-index="2"></div>
-          <div class="digit-box guess-box" data-index="3"></div>
-        </div>
-
-        <div class="keypad-row">
-          <button class="keypad-key" data-key="0">0</button>
-          <button class="keypad-key" data-key="1">1</button>
-          <button class="keypad-key" data-key="2">2</button>
-          <button class="keypad-key" data-key="3">3</button>
-          <button class="keypad-key" data-key="4">4</button>
-          <button class="keypad-key" data-key="5">5</button>
-          <button class="keypad-key" data-key="6">6</button>
-          <button class="keypad-key" data-key="7">7</button>
-          <button class="keypad-key" data-key="8">8</button>
-          <button class="keypad-key" data-key="9">9</button>
-          <button class="keypad-key keypad-key-del" data-key="del">⌫</button>
-        </div>
-
-        <button id="guess-btn" class="btn-primary" disabled>Ghicește</button>
-
-        <div id="last-result" class="last-result">
-          Aici va apărea feedback-ul ultimei tale încercări.
-        </div>
-
-        <div class="board single-board">
-          <h3>Istoricul tău</h3>
-          <ul id="my-moves" class="moves-list"></ul>
-        </div>
-      </div>
-
-      <div id="game-over-section" class="section" style="display: none; text-align: center;">
-        <div class="win-card">
-          <div id="confetti-container" class="confetti-container"></div>
-          <div class="win-icon">🎉</div>
-          <h2 class="section-title" style="text-align: center;">Felicitări!</h2>
-          <p id="game-over-text" class="turn-info"></p>
-          <div id="winner-name" class="winner-name"></div>
-          <div id="opponent-secret-reveal" class="secret-display" style="display: none; margin-top: 16px;">
-            Numărul adversarului:
-            <div id="opponent-secret-boxes" class="digit-boxes"></div>
+      <div class="bc-over" id="game-over-section" hidden>
+        <div id="confetti-container" class="confetti-container"></div>
+        <h2 class="bc-over-title" id="bc-over-title"></h2>
+        <p class="bc-over-text" id="game-over-text"></p>
+        <div class="bc-reveal" id="bc-reveal">
+          <div class="bc-reveal-col">
+            <div class="bc-reveal-name" id="bc-reveal-me-name"></div>
+            <div class="bc-reveal-digits" id="bc-reveal-me"></div>
+            <div class="bc-reveal-tries" id="bc-reveal-me-tries"></div>
           </div>
-          <p id="rematch-status" class="turn-info" style="margin-top: 10px;"></p>
-          <div class="win-buttons">
-            <button id="rematch-btn" class="btn-secondary">Rematch</button>
-            <button id="home-btn" class="btn-primary">Acasă</button>
+          <div class="bc-reveal-col">
+            <div class="bc-reveal-name" id="bc-reveal-opp-name"></div>
+            <div class="bc-reveal-digits" id="opponent-secret-boxes"></div>
+            <div class="bc-reveal-tries" id="bc-reveal-opp-tries"></div>
           </div>
+        </div>
+        <p class="bc-rematch-status" id="rematch-status"></p>
+        <div class="bc-over-buttons">
+          <button type="button" id="rematch-btn" class="bc-btn bc-btn-main" data-sunet="deschide">Joacă din nou</button>
+          <button type="button" id="home-btn" class="bc-btn" data-sunet="inapoi">Acasă</button>
         </div>
       </div>
     </div>
   </div>
 
+  <div class="bc-toast" id="bc-toast" hidden></div>
+
   <!-- Script global cu login + recordWin + efecte vizuale -->
-  <script src="../script.js?v=12"></script>
+  <script src="../script.js?v=15"></script>
   <!-- Scriptul specific pentru Bulls & Cows (jocul efectiv) -->
-  <script src="script.js"></script>
+  <script src="script.js?v=6"></script>
 </body>
 </html>

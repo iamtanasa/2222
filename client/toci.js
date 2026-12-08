@@ -1,0 +1,702 @@
+// client/toci.js
+// Toci 2 jucători: lobby + joc. Regulile se verifică pe server (server/toci.js).
+// Pe ecran sunt doar câteva locuri fixe (pachetul, cartea trasă, casa, două teancuri),
+// actualizate doar când li se schimbă cartea de sus: nimic nu se adună în memorie.
+
+let tcSocket = null;
+let tcRoom = null;
+let tcName = null;
+let tcPendingCreate = null;
+let tcState = null;
+let _tcReconnectTimer = null;
+let _tcReconnectDelay = 1000;
+let _tcPing = null;
+
+// ---------------------------------------------------------------- conexiunea
+
+function tcWsUrl() {
+  const host = window.location.hostname;
+  const local = host === 'localhost' || host === '127.0.0.1' ||
+    /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+  if (!local) return 'wss://two222-h9x4.onrender.com';
+  const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${protocol}://${host || 'localhost'}:8080`;
+}
+
+function tcStatus(text) {
+  const el = document.getElementById('tc-status') || document.getElementById('tc-lobby-status');
+  if (el) el.textContent = text;
+}
+
+function tcScheduleReconnect() {
+  if (_tcReconnectTimer) return;
+  _tcReconnectTimer = setTimeout(() => {
+    _tcReconnectTimer = null;
+    tcConnect().catch(() => {});
+  }, _tcReconnectDelay);
+  _tcReconnectDelay = Math.min(_tcReconnectDelay * 2, 15000);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && (!tcSocket || tcSocket.readyState !== WebSocket.OPEN)) {
+    _tcReconnectDelay = 1000;
+    tcConnect().catch(() => {});
+  }
+});
+
+function tcConnect() {
+  return new Promise((resolve, reject) => {
+    if (tcSocket && tcSocket.readyState === WebSocket.OPEN) return resolve(tcSocket);
+    if (tcSocket && tcSocket.readyState === WebSocket.CONNECTING) {
+      tcSocket.addEventListener('open', () => resolve(tcSocket), { once: true });
+      return;
+    }
+    tcSocket = new WebSocket(tcWsUrl());
+    tcSocket.onopen = () => {
+      _tcReconnectDelay = 1000;
+      clearInterval(_tcPing);
+      _tcPing = setInterval(() => {
+        if (tcSocket && tcSocket.readyState === WebSocket.OPEN) tcSocket.send('{"type":"ping"}');
+      }, 20000);
+      if (tcRoom && tcName) tcSend({ type: 'toci_join_room', roomCode: tcRoom, playerName: tcName });
+      if (document.getElementById('tc-status')) tcStatus('');
+      resolve(tcSocket);
+    };
+    tcSocket.onerror = (err) => {
+      tcStatus('Se reconectează…');
+      reject(err);
+    };
+    tcSocket.onclose = () => {
+      clearInterval(_tcPing);
+      tcStatus('Conexiune pierdută. Se reconectează…');
+      tcScheduleReconnect();
+    };
+    tcSocket.onmessage = (ev) => {
+      let m;
+      try { m = JSON.parse(ev.data); } catch (_) { return; }
+      if (m.type !== 'pong') tcOnMessage(m);
+    };
+  });
+}
+
+function tcSend(msg) {
+  if (!tcSocket || tcSocket.readyState !== WebSocket.OPEN) {
+    tcStatus('Nu ești conectat la server.');
+    return;
+  }
+  tcSocket.send(JSON.stringify(msg));
+}
+
+window.addEventListener('pagehide', () => {
+  const s = tcSocket;
+  tcSocket = null;
+  clearInterval(_tcPing);
+  if (s) {
+    s.onclose = null;
+    s.onerror = null;
+    try { s.close(); } catch (_) {}
+  }
+});
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) tcConnect().catch(() => {});
+});
+
+function tcOnMessage(m) {
+  const page = document.body.dataset.page;
+  if (m.type === 'toci_room_created') {
+    if (page === 'toci-lobby' && tcPendingCreate) {
+      window.location.href = `toci-game.html?room=${m.roomCode}&player=${encodeURIComponent(tcPendingCreate)}`;
+    }
+    return;
+  }
+  if (m.type === 'masa') {
+    if (window.Masa) Masa.aplica(m.masa);
+    return;
+  }
+  if (m.type === 'toci_error' || m.type === 'error') {
+    tcToast(m.message);
+    tcAsteapta = false;
+    tcRenuntaDrop();
+    return;
+  }
+  if (m.type === 'toci_state' && page === 'toci-game') tcAplicaStarea(m.state);
+}
+
+function tcToast(text) {
+  if (!text) return;
+  if (window.CardFX) CardFX.toast(text);
+  else tcStatus(text);
+}
+
+// ---------------------------------------------------------------- cărțile
+
+const TC_DIR = 'cards/';
+const TC_RANG = { A: '1', J: 'jack', Q: 'queen', K: 'king' };
+const TC_SIMBOL = { heart: '♥', diamond: '♦', club: '♣', spade: '♠' };
+const TC_SUITS = ['heart', 'diamond', 'club', 'spade'];
+
+const tcImg = (nume) => `<img class="card-img" src="${TC_DIR}${nume}.webp" alt="" draggable="false" decoding="async" />`;
+const tcFata = (c) => tcImg(`${c.suit}_${TC_RANG[c.rank] || c.rank}`);
+const tcSpate = () => tcImg('back-red');
+const tcText = (c) => (c ? `${c.rank}${TC_SIMBOL[c.suit]}` : '');
+
+// ---------------------------------------------------------------- regulile
+
+const TC_REGULI = `
+  <h2>Cum se joacă Toci</h2>
+  <p class="tb-r-scop">Scapă primul de toate cărțile. Cine rămâne cu cărți e <b>„tocit”</b>.</p>
+  <h3>Pachetul</h3>
+  <p>Toate cele 52 de cărți stau la mijloc, cu fața în jos. Nu se împart cărți în mână: fiecare își face un <b>teanc</b> în fața lui.</p>
+  <h3>Mutarea</h3>
+  <p>La rândul tău tragi o carte din pachet și o <b>muți cu degetul</b> unde vrei s-o pui (sau atingi locul):</p>
+  <ul>
+    <li><b>🏠 În casă</b>: fiecare culoare urcă de la <b>As la Popă (K)</b>, aceeași culoare (după A♣ vine 2♣, apoi 3♣…).</li>
+    <li><b>➡️ Pe teancul celuilalt</b>: dacă e exact următoarea ca număr, orice culoare (peste un 6 pui un 7).</li>
+    <li><b>⬇️ Pe teancul tău</b>: dacă nu merge nicăieri. Aici ți se termină rândul.</li>
+  </ul>
+  <p>Cât timp pui în casă sau la celălalt, <b>tragi din nou</b>. Cartea de sus de pe teancul tău o poți urca oricând în casă, la rândul tău: trage-o în casă sau atinge teancul. Dacă o lași unde nu merge, cartea tremură și se întoarce.</p>
+  <h3>Ordinea</h3>
+  <div class="tb-r-valori"><span>A</span><span>2</span><span>3</span><span>…</span><span>10</span><span>J</span><span>Q</span><span>K</span></div>
+  <h3>Toci! 📣</h3>
+  <p>Dacă celălalt pune la el o carte care mergea în casă sau la tine (sau lasă în teanc o carte care urca în casă), apare butonul <b>Toci!</b>, de fiecare dată în alt loc pe ecran: fii atent! Ai <b>5 secunde</b> să-l apeși: dacă îl prinzi, primește o carte de pe teancul tău.</p>
+  <h3>Când se termină pachetul</h3>
+  <p>Fiecare își întoarce teancul cu fața în jos și trage din el, la fel ca din pachet.</p>
+  <h3>Finalul</h3>
+  <p>Câștigă cine rămâne primul fără nicio carte, după ce s-a terminat pachetul.</p>`;
+
+function tcDeschideReguli() {
+  let fundal = document.getElementById('tc-reguli');
+  if (!fundal) {
+    fundal = document.createElement('div');
+    fundal.id = 'tc-reguli';
+    fundal.className = 'tb-foaie-fundal';
+    fundal.innerHTML = `<div class="tb-foaie tb-reguli" role="dialog" aria-modal="true">
+      <button type="button" class="tb-inchide" aria-label="Închide" data-sunet="inapoi">×</button>${TC_REGULI}</div>`;
+    fundal.addEventListener('click', (e) => {
+      if (e.target === fundal || e.target.closest('.tb-inchide')) fundal.hidden = true;
+    });
+    document.body.appendChild(fundal);
+  }
+  fundal.hidden = false;
+  fundal.querySelector('.tb-foaie').scrollTop = 0;
+}
+
+// ---------------------------------------------------------------- lobby
+
+function tcInitLobby() {
+  const input = document.getElementById('tc-player-name');
+  const btn = document.getElementById('tc-create');
+  const user = typeof getLoggedInUser === 'function' ? getLoggedInUser() : null;
+  if (user && input) input.value = (user.name || '').charAt(0).toUpperCase() + (user.name || '').slice(1);
+  document.getElementById('tc-reguli-lobby').addEventListener('click', tcDeschideReguli);
+  btn.addEventListener('click', async () => {
+    const name = (input.value || '').trim();
+    if (!name) {
+      input.focus();
+      return;
+    }
+    tcPendingCreate = name;
+    btn.disabled = true;
+    tcStatus('Pornim jocul…');
+    try {
+      await tcConnect();
+      tcSend({ type: 'toci_create_room' });
+    } catch (_) {
+      btn.disabled = false;
+    }
+  });
+}
+
+// ---------------------------------------------------------------- jocul
+
+const $tc = (id) => document.getElementById(id);
+let tcAsteapta = false; // am trimis o mutare și așteptăm răspunsul
+let tcPrimaStare = true;
+let tcUltimaAnimata = 0;
+let tcUltimulToci = 0;
+let tcFereastraToci = null;
+let tcFinalArătat = null;
+
+function tcNume(n) {
+  const s = String(n || '');
+  return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '';
+}
+function tcGenitiv(n) {
+  const nume = tcNume(n);
+  if (!nume) return 'celuilalt';
+  return /a$/i.test(nume) ? nume.slice(0, -1) + 'ei' : 'lui ' + nume;
+}
+// „tocit” / „tocită” după nume (ca la genitiv: numele în -a sunt de fată)
+const tcTocit = (n) => (/a$/i.test(String(n || '').trim()) ? 'tocită' : 'tocit');
+
+function tcCarti(n) {
+  if (n === 1) return 'o carte';
+  if (n === 0) return 'nicio carte';
+  return n % 100 === 0 || n % 100 >= 20 ? `${n} de cărți` : `${n} cărți`;
+}
+
+function tcInitGame() {
+  const params = new URLSearchParams(window.location.search);
+  tcRoom = (params.get('room') || '').toUpperCase();
+  tcName = params.get('player') || 'Anonim';
+  if (window.Masa) Masa.conecteaza(tcSend);
+  if (window.CardFX) CardFX.preload(CardFX.allCardNames().filter((n) => n.indexOf('joker') === -1).map((n) => `${TC_DIR}${n}.webp`));
+
+  // casa: câte un loc pentru fiecare culoare
+  const casa = $tc('tc-casa');
+  TC_SUITS.forEach((s) => {
+    const d = document.createElement('div');
+    d.className = 'tc-loc tc-gol';
+    d.dataset.suit = s;
+    d.dataset.gol = TC_SIMBOL[s];
+    casa.appendChild(d);
+  });
+
+  $tc('tc-eu-nume').textContent = tcNume(tcName);
+  $tc('tc-reguli-btn').addEventListener('click', tcDeschideReguli);
+  $tc('tc-back-top').addEventListener('click', () => { window.location.href = '../2222.html'; });
+  $tc('tc-play-again').addEventListener('click', () => tcSend({ type: 'toci_play_again' }));
+  $tc('toci-home-overlay').addEventListener('click', () => { window.location.href = '../2222.html'; });
+  $tc('tc-toci').addEventListener('click', () => {
+    tcSend({ type: 'toci_call' });
+    $tc('tc-toci').hidden = true;
+  });
+
+  // atingerile
+  $tc('tc-pachet').addEventListener('click', tcTrage);
+  $tc('tc-ascuns-eu').addEventListener('click', tcTrage);
+  casa.addEventListener('click', () => {
+    if (tcDupaTragere()) return;
+    tcPune(tcState && tcState.trasa ? 'trasa' : 'teanc', 'casa');
+  });
+  $tc('tc-teanc-el').addEventListener('click', () => { if (!tcDupaTragere() && tcState && tcState.trasa) tcPune('trasa', 'el'); });
+  $tc('tc-teanc-eu').addEventListener('click', () => {
+    if (!tcState || tcDupaTragere()) return;
+    if (tcState.trasa) tcPune('trasa', 'eu');
+    else tcPune('teanc', 'casa');
+  });
+  // tragerea cu degetul: cartea trasă și cartea de sus de pe teancul tău
+  [$tc('tc-trasa'), $tc('tc-teanc-eu')].forEach((el) => el.addEventListener('pointerdown', tcApasa));
+
+  tcConnect()
+    .then(() => tcSend({ type: 'toci_join_room', roomCode: tcRoom, playerName: tcName }))
+    .catch(() => {});
+}
+
+function tcPotMuta() {
+  return !!(tcState && tcState.status === 'active' && tcState.yourTurn && !tcAsteapta);
+}
+
+function tcTrage() {
+  if (!tcPotMuta() || tcState.trasa) return;
+  if (!tcState.pachet && !tcState.eu.ascuns && !tcState.eu.n) return;
+  tcAsteapta = true;
+  tcSend({ type: 'toci_draw' });
+}
+
+function tcPune(sursa, unde) {
+  if (!tcPotMuta()) return;
+  if (sursa === 'trasa' && !tcState.trasa) return;
+  if (sursa === 'teanc' && !tcState.eu.teanc) return;
+  tcAsteapta = true;
+  tcSend({ type: 'toci_put', sursa, unde });
+}
+
+// --- un loc cu o carte (cu fața sau spatele); se redesenează doar dacă s-a schimbat
+function tcLoc(el, c, spate) {
+  const cheie = c ? c.id : spate ? 'spate' : '';
+  if (el.dataset.c === cheie) return;
+  el.dataset.c = cheie;
+  el.classList.toggle('tc-gol', !cheie);
+  el.innerHTML = c ? tcFata(c) : spate ? tcSpate() : '';
+}
+
+// elementul de pe ecran pentru un loc din mutare
+function tcElLoc(loc, carte) {
+  if (loc === 'pachet') return $tc('tc-pachet');
+  if (loc === 'trasa') return $tc('tc-trasa');
+  if (loc === 'casa') return document.querySelector(`#tc-casa .tc-loc[data-suit="${carte.suit}"]`);
+  const [ce, cine] = String(loc).split(':');
+  return $tc(`tc-${ce}-${cine}`);
+}
+
+function tcAplicaStarea(st) {
+  const prev = tcState;
+  tcState = st;
+  tcAsteapta = false;
+  if (window.Masa) Masa.dinStare(st.masa);
+
+  const um = st.ultimaMutare;
+  const deAnimat = !tcPrimaStare && um && um.nr > tcUltimaAnimata && window.CardFX && CardFX.canAnimate();
+  // cartea lăsată cu degetul pornește spre locul ei exact de unde ai lăsat-o
+  let rectDrop = null;
+  if (tcDrop) {
+    if (deAnimat && um.cine === 'eu' && um.tip === 'pune') rectDrop = tcDrop.rect;
+    tcRenuntaDrop();
+  }
+  if (tcDrag) tcAnuleazaTragerea();
+  const deUnde = deAnimat && !rectDrop ? tcElLoc(um.din, um.carte) : null;
+  const rectDin = rectDrop || (deUnde ? deUnde.getBoundingClientRect() : null);
+
+  // --- numele și numărătorile
+  const opp = tcNume(st.opponentName || st.opponentLeftName) || '…';
+  $tc('tc-el-nume').textContent = opp;
+  $tc('tc-et-el').textContent = st.opponentName || st.opponentLeftName ? `Teancul ${tcGenitiv(st.opponentName || st.opponentLeftName)}` : 'Teancul lui';
+  $tc('tc-scor-eu-nume').textContent = tcNume(st.youName || tcName);
+  $tc('tc-scor-el-nume').textContent = opp;
+  $tc('tc-scor-eu').textContent = st.eu.total;
+  $tc('tc-scor-el').textContent = st.el.total;
+  $tc('tc-casa-n').textContent = `Casa ${st.casaN}/52`;
+  $tc('tc-eu-info').textContent = tcCarti(st.eu.total);
+  $tc('tc-el-info').textContent = tcCarti(st.el.total);
+
+  // --- locurile
+  TC_SUITS.forEach((s) => tcLoc(document.querySelector(`#tc-casa .tc-loc[data-suit="${s}"]`), st.casa[s]));
+  tcLoc($tc('tc-pachet'), null, st.pachet > 0);
+  $tc('tc-pachet-n').textContent = st.pachet ? `Pachet · ${st.pachet}` : 'Pachet gol';
+  tcLoc($tc('tc-trasa'), st.trasa);
+  tcLoc($tc('tc-teanc-eu'), st.eu.teanc);
+  tcLoc($tc('tc-teanc-el'), st.el.teanc);
+  tcLoc($tc('tc-ascuns-eu'), null, st.eu.ascuns > 0);
+  tcLoc($tc('tc-ascuns-el'), null, st.el.ascuns > 0);
+  $tc('tc-n-eu').textContent = st.eu.n || '';
+  $tc('tc-n-el').textContent = st.el.n || '';
+  $tc('tc-na-eu').textContent = st.eu.ascuns || '';
+  $tc('tc-na-el').textContent = st.el.ascuns || '';
+  // după pachet, fiecare trage din teancul lui întors
+  const faza2 = st.status === 'active' && !st.pachet;
+  document.querySelector('.tc-layout').classList.toggle('tc-faza2', faza2);
+
+  // --- ce se poate atinge acum
+  const randMeu = st.status === 'active' && st.yourTurn;
+  $tc('tc-pachet').classList.toggle('tc-atinge', randMeu && !st.trasa && st.pachet > 0);
+  $tc('tc-ascuns-eu').classList.toggle('tc-atinge', randMeu && !st.trasa && !st.pachet);
+  $tc('tc-trasa').classList.toggle('tc-a-mea', randMeu && !!st.trasa);
+  $tc('tc-teanc-eu').classList.toggle('tc-se-trage', randMeu && !st.trasa && !!st.eu.teanc);
+
+  // --- pastila
+  const pill = $tc('tc-pill');
+  let text = '';
+  if (st.status === 'waiting') text = st.opponentLeftName ? `Invitație trimisă lui ${tcNume(st.opponentLeftName)} 💌` : 'Așteptăm să intre 💌';
+  else if (st.status === 'active') {
+    if (!st.yourTurn) text = `Rândul ${tcGenitiv(st.opponentName)}`;
+    else if (st.trasa) text = `Unde pui ${tcText(st.trasa)}?`;
+    else if (!st.pachet && !st.eu.ascuns && st.eu.n) text = 'Întoarce-ți teancul';
+    else text = 'Rândul tău · trage';
+  }
+  pill.textContent = text;
+  pill.hidden = !text;
+  pill.classList.toggle('tb-pill-eu', randMeu);
+  if (randMeu && prev && prev.status === 'active' && !prev.yourTurn && window.Sunet) Sunet.play('tap', 0.4);
+
+  // --- animația ultimei mutări
+  if (deAnimat) tcAnimeaza(um, rectDin);
+  if (um) tcUltimaAnimata = um.nr;
+
+  // --- Toci!
+  tcArataToci(st);
+  const tr = st.tociRezultat;
+  if (tr && tr.nr > tcUltimulToci) {
+    if (!tcPrimaStare) tcAnuntaToci(tr, opp);
+    tcUltimulToci = tr.nr;
+  }
+
+  // --- finalul
+  if (st.status === 'finished') {
+    clearTimeout(tcAplicaStarea._t);
+    tcAplicaStarea._t = setTimeout(() => tcArataFinal(tcState), deAnimat ? 900 : 0);
+  } else {
+    $tc('tc-final').hidden = true;
+    tcFinalArătat = null;
+  }
+  tcPrimaStare = false;
+}
+
+function tcAnimeaza(um, rectDin) {
+  const tinta = tcElLoc(um.unde, um.carte);
+  if (!tinta || !rectDin) return;
+  const fata = tcFata(um.carte);
+  // ascundem cartea de pe loc până ajunge copia în zbor
+  const img = tinta.querySelector('.card-img');
+  if (img && tinta.dataset.c === um.carte.id) img.style.visibility = 'hidden';
+  const deLaSpate = um.tip === 'trage';
+  CardFX.fly({
+    from: rectDin,
+    to: tinta,
+    front: fata,
+    back: deLaSpate ? tcSpate() : undefined,
+    flip: deLaSpate ? 'toFront' : false, // pornește cu spatele și ajunge cu fața în sus
+    duration: deLaSpate ? 420 : 380,
+    mut: um.tip === 'trage',
+    onLand: () => {
+      if (img) img.style.visibility = '';
+      CardFX.land(tinta);
+      if (um.tip === 'trage' && window.Sunet) Sunet.play('carte');
+      if (um.unde === 'casa') {
+        if (window.Sunet) Sunet.play(um.carte.rank === 'K' ? 'magie' : 'castig');
+        if (um.carte.rank === 'K') CardFX.ring(tinta, 'rgba(255, 209, 102, 0.95)');
+      }
+      if (um.tip === 'pune' && um.unde === 'teanc:el' && um.cine === 'eu') CardFX.floatText(tinta, '+1', { color: '#ffd166' });
+    },
+  });
+}
+
+function tcArataToci(st) {
+  const btn = $tc('tc-toci');
+  const t = st.toci;
+  if (!t || !t.pot || st.status !== 'active') {
+    btn.hidden = true;
+    clearTimeout(tcFereastraToci);
+    return;
+  }
+  if (!btn.hidden) return; // deja afișat pentru fereastra asta
+  // de fiecare dată în alt loc pe ecran (și puțin rotit), ca să nu-l aștepți mereu în același loc
+  const marime = 68;
+  const vw = document.documentElement.clientWidth || window.innerWidth;
+  const vh = window.innerHeight;
+  const margine = 14;
+  btn.style.left = `${Math.round(margine + Math.random() * Math.max(0, vw - marime - 2 * margine))}px`;
+  btn.style.top = `${Math.round(margine + 40 + Math.random() * Math.max(0, vh - marime - 2 * margine - 40))}px`;
+  btn.style.setProperty('--tc-rot', `${Math.round(Math.random() * 30 - 15)}deg`);
+  btn.hidden = false;
+  const inel = btn.querySelector('.tc-toci-timp');
+  inel.style.animation = 'none';
+  void inel.offsetWidth;
+  inel.style.animation = `tcTimp ${t.ms}ms linear forwards`;
+  if (window.Sunet) Sunet.play('notificare');
+  clearTimeout(tcFereastraToci);
+  tcFereastraToci = setTimeout(() => { btn.hidden = true; }, t.ms);
+}
+
+function tcAnuntaToci(tr, opp) {
+  const ce = tr.unde === 'casa' ? 'mergea în casă' : tr.vinovat === 'eu' ? `mergea la ${opp}` : 'mergea la tine';
+  const carte = tcText(tr.carte);
+  if (tr.prins) {
+    if (window.Sunet) Sunet.play(tr.vinovat === 'eu' ? 'infrangere' : 'victorie');
+    const zona = $tc(tr.vinovat === 'eu' ? 'tc-teanc-eu' : 'tc-teanc-el');
+    if (window.CardFX) {
+      CardFX.floatText(zona, 'Toci! 📣', { color: '#ff5d73', size: '2rem' });
+      CardFX.shake(zona);
+    }
+    tcToast(tr.vinovat === 'eu'
+      ? `Toci! ${opp} te-a prins: ${carte} ${ce}. Ai primit o carte.`
+      : `Toci! 🎯 L-ai prins: ${carte} ${ce}. I-ai dat o carte.`);
+  } else {
+    tcToast(tr.vinovat === 'eu'
+      ? `Ai scăpat 😅 ${carte} ${ce}.`
+      : `Prea târziu: ${carte} ${ce}.`);
+  }
+}
+
+function tcArataFinal(st) {
+  if (!st || st.status !== 'finished') return;
+  const plecat = !st.castigator;
+  const opp = tcNume(st.opponentName || st.opponentLeftName) || 'Celălalt';
+  const titlu = $tc('tc-final-titlu');
+  const text = $tc('tc-final-text');
+  if (plecat) {
+    titlu.textContent = `${opp} a ieșit din joc`;
+    text.textContent = '';
+  } else if (st.castigator === 'eu') {
+    titlu.textContent = 'Felicitări 🎉';
+    text.textContent = `Ai scăpat primul de cărți. ${opp} a rămas ${tcTocit(opp)}, cu ${tcCarti(st.el.total)}.`;
+  } else {
+    titlu.textContent = `Ai rămas ${tcTocit(st.youName || tcName)} 😅`;
+    text.textContent = `${opp} a scăpat primul de cărți. ${st.eu.total === 1 ? 'Ți-a' : 'Ți-au'} rămas ${tcCarti(st.eu.total)}.`;
+  }
+  titlu.classList.toggle('tb-titlu-mare', !plecat);
+  const cheie = `${st.castigator}:${tcUltimaAnimata}`;
+  if (tcFinalArătat === cheie) return;
+  tcFinalArătat = cheie;
+  const fundal = $tc('tc-final');
+  fundal.hidden = false;
+  const foaie = fundal.querySelector('.tb-foaie');
+  foaie.classList.remove('tb-intra-foaie');
+  void foaie.offsetWidth;
+  foaie.classList.add('tb-intra-foaie');
+  if (!plecat) {
+    if (st.castigator === 'eu' && window.CardFX) CardFX.celebrate('Ai câștigat! 🏆');
+    else if (window.Sunet) Sunet.play('infrangere');
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const page = document.body.dataset.page;
+  if (page === 'toci-lobby') tcInitLobby();
+  else if (page === 'toci-game') tcInitGame();
+});
+
+// ---------------------------------------------------------------- tragerea cu degetul
+// Cartea urmărește degetul (doar transform, deci fluid și pe telefoane slabe);
+// locul peste care treci se luminează. Lumina NU spune dacă mutarea e bună: asta
+// rămâne treaba jucătorului (altfel n-ar mai avea rost „Toci!”). Dacă o lași unde
+// nu merge, tremură și se întoarce; dacă o lași în gol, se întoarce liniștită.
+
+const TC_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const tcRi = (c) => TC_RANKS.indexOf(c.rank);
+let tcDrag = null; // tragerea în curs
+let tcDrop = null; // carte lăsată pe un loc bun, așteaptă răspunsul serverului
+let tcClickOprit = 0;
+
+// Pe telefon (mai ales iPhone), browserul ar derula pagina odată cu degetul.
+// Cât timp ții o carte, oprim derularea; în rest pagina se derulează normal.
+document.addEventListener('touchmove', (e) => {
+  if (tcDrag && e.cancelable) e.preventDefault();
+}, { passive: false });
+
+function tcDupaTragere() {
+  return Date.now() - tcClickOprit < 450;
+}
+
+function tcSursaTragerii(el) {
+  if (!tcPotMuta() || tcDrop) return null;
+  if (el.id === 'tc-trasa' && tcState.trasa) return { sursa: 'trasa', carte: tcState.trasa };
+  if (el.id === 'tc-teanc-eu' && !tcState.trasa && tcState.eu.teanc) return { sursa: 'teanc', carte: tcState.eu.teanc };
+  return null;
+}
+
+function tcApasa(e) {
+  if (tcDrag || (e.button !== undefined && e.button > 0)) return;
+  const el = e.currentTarget;
+  const s = tcSursaTragerii(el);
+  if (!s) return;
+  tcDrag = { el, sursa: s.sursa, carte: s.carte, id: e.pointerId, x0: e.clientX, y0: e.clientY, pornit: false, clona: null, tinta: null };
+  try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  el.addEventListener('pointermove', tcMutaDeget);
+  el.addEventListener('pointerup', tcRidicaDeget);
+  el.addEventListener('pointercancel', tcRidicaDeget);
+}
+
+function tcOpresteAscultarea(d) {
+  d.el.removeEventListener('pointermove', tcMutaDeget);
+  d.el.removeEventListener('pointerup', tcRidicaDeget);
+  d.el.removeEventListener('pointercancel', tcRidicaDeget);
+  try { d.el.releasePointerCapture(d.id); } catch (_) {}
+}
+
+// locurile unde poți lăsa cartea (măsurate o dată, la începutul tragerii)
+function tcTinte(d) {
+  const t = [{ unde: 'casa', el: $tc('tc-casa') }, { unde: 'el', el: $tc('tc-teanc-el') }];
+  if (d.sursa === 'trasa') t.push({ unde: 'eu', el: $tc('tc-teanc-eu') });
+  const pad = 16;
+  return t.map((x) => {
+    const r = x.el.getBoundingClientRect();
+    return { unde: x.unde, el: x.el, l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad };
+  });
+}
+
+function tcMutaDeget(e) {
+  const d = tcDrag;
+  if (!d || e.pointerId !== d.id) return;
+  const dx = e.clientX - d.x0;
+  const dy = e.clientY - d.y0;
+  if (!d.pornit) {
+    if (dx * dx + dy * dy < 36) return; // sub 6px e doar o atingere
+    d.pornit = true;
+    const r = d.el.getBoundingClientRect();
+    d.r0 = r;
+    const c = document.createElement('div');
+    c.className = 'tc-clona';
+    c.innerHTML = tcFata(d.carte);
+    c.style.left = `${r.left}px`;
+    c.style.top = `${r.top}px`;
+    c.style.width = `${r.width}px`;
+    c.style.height = `${r.height}px`;
+    document.body.appendChild(c);
+    d.clona = c;
+    d.tinte = tcTinte(d);
+    d.el.classList.add('tc-ridicat');
+    if (window.Sunet) Sunet.play('carte');
+  }
+  const rot = Math.max(-10, Math.min(10, dx / 18));
+  d.clona.style.transform = `translate(${dx}px, ${dy}px) rotate(${rot}deg) scale(1.1)`;
+  const x = e.clientX;
+  const y = e.clientY;
+  const t = d.tinte.find((q) => x >= q.l && x <= q.r && y >= q.t && y <= q.b) || null;
+  if (t !== d.tinta) {
+    if (d.tinta) d.tinta.el.classList.remove('tc-tinta');
+    if (t) t.el.classList.add('tc-tinta');
+    d.tinta = t;
+  }
+}
+
+function tcRidicaDeget(e) {
+  const d = tcDrag;
+  if (!d || e.pointerId !== d.id) return;
+  tcDrag = null;
+  tcOpresteAscultarea(d);
+  if (!d.pornit) return; // a fost o atingere: o tratează clickul obișnuit
+  tcClickOprit = Date.now();
+  if (d.tinta) d.tinta.el.classList.remove('tc-tinta');
+  const unde = e.type === 'pointerup' && d.tinta ? d.tinta.unde : null;
+  if (!unde) return tcIntoarce(d, false);
+  if (!tcMutareBuna(d.sursa, d.carte, unde)) return tcIntoarce(d, true);
+  if (!tcPotMuta()) return tcIntoarce(d, false);
+  tcDrop = { clona: d.clona, el: d.el, rect: d.clona.getBoundingClientRect() };
+  tcDrop.timer = setTimeout(tcRenuntaDrop, 5000); // plasă de siguranță dacă nu vine răspuns
+  tcAsteapta = true;
+  tcSend({ type: 'toci_put', sursa: d.sursa, unde });
+}
+
+// aceleași reguli ca pe server, doar ca să tremure cartea pe loc
+function tcMutareBuna(sursa, c, unde) {
+  const st = tcState;
+  if (unde === 'eu') return sursa === 'trasa';
+  if (unde === 'el') return sursa === 'trasa' && !!st.el.teanc && tcRi(c) === tcRi(st.el.teanc) + 1;
+  if (unde === 'casa') {
+    const sus = st.casa[c.suit];
+    return sus ? tcRi(c) === tcRi(sus) + 1 : c.rank === 'A';
+  }
+  return false;
+}
+
+function tcIntoarce(d, tremura) {
+  const c = d.clona;
+  let gata = false;
+  const fin = () => {
+    if (gata) return;
+    gata = true;
+    c.remove();
+    d.el.classList.remove('tc-ridicat');
+  };
+  if (tremura && window.Sunet) Sunet.play('debifa');
+  if (!c.animate || (window.CardFX && !CardFX.canAnimate())) return fin();
+  const tr = c.style.transform || 'none';
+  const cadre = [];
+  if (tremura) {
+    c.classList.add('tc-gresit');
+    [[0, 0], [-10, 0.07], [10, 0.14], [-8, 0.21], [8, 0.28], [-4, 0.35], [0, 0.42]].forEach(([x, o]) => {
+      cadre.push({ transform: `${tr} translateX(${x}px)`, offset: o });
+    });
+  } else {
+    cadre.push({ transform: tr, offset: 0 });
+  }
+  cadre.push({ transform: 'translate(0px, 0px) rotate(0deg) scale(1)', offset: 1 });
+  const a = c.animate(cadre, { duration: tremura ? 760 : 260, easing: 'ease-out', fill: 'forwards' });
+  a.onfinish = fin;
+  a.oncancel = fin;
+  setTimeout(fin, 1300);
+}
+
+function tcRenuntaDrop() {
+  const d = tcDrop;
+  if (!d) return;
+  tcDrop = null;
+  clearTimeout(d.timer);
+  d.clona.remove();
+  d.el.classList.remove('tc-ridicat');
+}
+
+// starea s-a schimbat în timp ce trăgeai (de ex. ți-a expirat rândul): cartea se întoarce
+function tcAnuleazaTragerea() {
+  const d = tcDrag;
+  if (!d) return;
+  if (d.pornit && tcSursaTragerii(d.el) && tcSursaTragerii(d.el).carte.id === d.carte.id) return;
+  tcDrag = null;
+  tcOpresteAscultarea(d);
+  if (d.tinta) d.tinta.el.classList.remove('tc-tinta');
+  if (d.pornit) {
+    tcClickOprit = Date.now();
+    tcIntoarce(d, false);
+  }
+}

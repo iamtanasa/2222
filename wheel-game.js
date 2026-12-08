@@ -177,6 +177,13 @@ function wgDrawWheel(canvasId) {
 // SPIN
 // ══════════════════════════════════════
 
+// Felia de sub săgeată (sus); când se schimbă, roata face „tic”.
+function feliaSubSageata(unghi, n) {
+  let a = (-Math.PI / 2 - unghi) % (2 * Math.PI);
+  if (a < 0) a += 2 * Math.PI;
+  return Math.floor(a / ((2 * Math.PI) / n)) % n;
+}
+
 async function wgSpin() {
   if (wgSpinning) return;
 
@@ -188,6 +195,7 @@ async function wgSpin() {
   }
 
   if (wgBalance < wgBet) {
+    if (typeof sunetSite === 'function') sunetSite('gresit');
     alert('Nu ai suficiente puncte! Câștigă mai multe din jocuri.');
     return;
   }
@@ -220,11 +228,14 @@ async function wgSpin() {
   function easeOutExpo(t) { return t === 1 ? 1 : 1 - Math.pow(2, -10 * t); }
 
   const zoomVisible = overlay && !overlay.classList.contains('hidden');
+  let feliaTic = feliaSubSageata(wgAngle, WHEEL_SEGMENTS.length);
 
   function animate(now) {
     const elapsed = now - startTime;
     const progress = Math.min(elapsed / duration, 1);
     wgAngle = startAngle + totalRotation * easeOutExpo(progress);
+    const felie = feliaSubSageata(wgAngle, WHEEL_SEGMENTS.length);
+    if (felie !== feliaTic) { feliaTic = felie; if (typeof sunetSite === 'function') sunetSite('tic'); }
 
     // Only draw the canvas that's actually visible
     if (zoomVisible) {
@@ -281,6 +292,7 @@ async function wgShowResult() {
 
   wgTotalProfit += netResult;
   wgUpdateBalanceUI();
+  if (typeof sunetSite === 'function') sunetSite(netResult > 0 ? (seg.multiplier >= 5 ? 'victorie' : 'monede') : netResult === 0 ? 'castig' : 'infrangere');
 
   const message = netResult >= 0
     ? `🎉 +${netResult} puncte`

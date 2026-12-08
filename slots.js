@@ -239,11 +239,13 @@ async function spin() {
   const totalBet = currentBet * currentLines;
 
   if (slotsBalance < totalBet) {
+    if (typeof sunetSite === 'function') sunetSite('gresit');
     alert('Nu ai suficiente puncte! Câștigă mai multe din jocuri.');
     return;
   }
 
   isSpinning = true;
+  if (typeof sunetSite === 'function') sunetSite('rola');
   spinBtn.disabled = true;
   lastWin = 0;
   gambleWin = 0;
@@ -277,6 +279,8 @@ async function spin() {
 
     showWin(totalWin);
     highlightWinningCells(winningCells);
+    // câștig mare (de 5 ori miza sau mai mult): fanfară; altfel doar monede
+    if (typeof sunetSite === 'function') sunetSite(totalWin >= totalBet * 5 ? 'victorie' : 'monede');
 
     // Show gamble option
     gambleWin = totalWin;
@@ -307,6 +311,7 @@ function animateReels(finalGrid) {
       setTimeout(() => {
         const reel = reels[col];
         reel.classList.remove('spinning');
+        if (typeof sunetSite === 'function') sunetSite('pune');
 
         // Set final symbols
         const inner = reel.querySelector('.slots-reel-inner');
@@ -324,7 +329,10 @@ function animateReels(finalGrid) {
     }
 
     // Rapid random symbols while spinning
+    let pas = 0;
     const spinInterval = setInterval(() => {
+      // clichet discret cât se învârt rolele
+      if (pas++ % 2 === 0 && reels.some((r) => r.classList.contains('spinning'))) if (typeof sunetSite === 'function') sunetSite('tic');
       for (let col = 0; col < 5; col++) {
         if (reels[col].classList.contains('spinning')) {
           const inner = reels[col].querySelector('.slots-reel-inner');
@@ -562,12 +570,14 @@ async function doGambleChoice(chosenColor) {
 
   const card = document.getElementById('gamble-card');
   if (card) card.classList.add('flipped');
+  if (typeof sunetSite === 'function') sunetSite('intoarce');
 
   // Wait for flip animation
   await new Promise(r => setTimeout(r, 700));
 
   // Add glow effect
   if (card) card.classList.add(win ? 'win-glow' : 'lose-glow');
+  if (typeof sunetSite === 'function') sunetSite(win ? 'monede' : 'gresit');
 
   // Add to history
   addHistoryDot(drawnCard.color, drawnCard.suit);
@@ -609,6 +619,7 @@ async function doGambleChoice(chosenColor) {
 }
 
 function collectGamble() {
+  if (gambleWin > 0) if (typeof sunetSite === 'function') sunetSite('monede');
   gambleWin = 0;
   hideGamble();
   clearHistory();

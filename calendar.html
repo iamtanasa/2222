@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://nzkihyaifxkfccwgiilp.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Calendar</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="calendar.css?v=2" />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body class="page-entry" data-page="calendar">
+  <div class="main-container cal-page">
+    <div class="back-button" onclick="goBack()">← Înapoi</div>
+    <div class="main-icon">🗓️</div>
+    <h1>Calendar</h1>
+
+    <div class="cal-who" id="cal-who" role="tablist"></div>
+    <div class="cal-chips" id="cal-chips"></div>
+
+    <div class="glass-card cal-month">
+      <div class="cal-month-head">
+        <button type="button" class="cal-nav" id="cal-prev" aria-label="Luna trecută">‹</button>
+        <button type="button" class="cal-month-title" id="cal-month-title" aria-label="Azi"></button>
+        <button type="button" class="cal-nav" id="cal-next" aria-label="Luna viitoare">›</button>
+      </div>
+      <div class="cal-weekdays">
+        <span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+    </div>
+
+    <div class="glass-card cal-day">
+      <div class="cal-day-head">
+        <h2 id="cal-day-title"></h2>
+        <span class="cal-day-count" id="cal-day-count"></span>
+      </div>
+      <ul class="cal-tasks" id="cal-tasks"></ul>
+
+      <form class="cal-add" id="cal-add" autocomplete="off">
+        <div class="cal-add-row">
+          <input id="cal-add-title" type="text" maxlength="120" placeholder="Adaugă ceva de făcut…" enterkeyhint="done" />
+          <input id="cal-add-time" type="time" aria-label="Ora" />
+          <button type="submit" class="cal-add-btn" aria-label="Adaugă">+</button>
+        </div>
+        <div class="cal-add-cals" id="cal-add-cals"></div>
+      </form>
+    </div>
+
+    <div class="glass-card cal-up">
+      <h2>Următoarele 7 zile</h2>
+      <div id="cal-up-list"></div>
+    </div>
+  </div>
+
+  <!-- foaia de jos: modificare sarcină / calendare -->
+  <div class="cal-sheet-backdrop" id="cal-sheet-backdrop" hidden>
+    <div class="cal-sheet" id="cal-sheet" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <div class="cal-toast" id="cal-toast" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <script src="script.js?v=15"></script>
+  <script src="client/sunete.js?v=7"></script>
+  <script src="calendar.js?v=2"></script>
+  <script>
+    function goBack() {
+      document.body.classList.add('page-fade-out');
+      setTimeout(() => { window.location.href = '2222.html'; }, 600);
+    }
+  </script>
+</body>
+</html>

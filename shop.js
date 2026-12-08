@@ -283,6 +283,7 @@ async function createChallenge() {
     if (descInput) descInput.value = '';
     if (priceInput) priceInput.value = '';
 
+    if (typeof sunetSite === 'function') sunetSite('adauga');
     if (msgEl) {
       msgEl.textContent = 'Provocarea a fost salvată pentru celălalt dintre voi.';
       msgEl.classList.add('success');
@@ -333,6 +334,7 @@ async function buyChallenge(user, challengeId, price) {
     const currentPoints = Math.max(0, totalWins - spent);
 
     if (currentPoints < price) {
+      if (typeof sunetSite === 'function') sunetSite('gresit');
       alert('Nu ai suficiente puncte pentru această provocare.');
       return;
     }
@@ -363,6 +365,7 @@ async function buyChallenge(user, challengeId, price) {
     const effectivePrice = Number.isFinite(challengeRow.price) ? challengeRow.price : price;
 
     if (currentPoints < effectivePrice) {
+      if (typeof sunetSite === 'function') sunetSite('gresit');
       alert('Nu ai suficiente puncte pentru această provocare.');
       return;
     }
@@ -393,6 +396,7 @@ async function buyChallenge(user, challengeId, price) {
     const fullUser = await loadShopUser();
     await loadChallengesForShop(fullUser || user);
 
+    if (typeof sunetSite === 'function') sunetSite('monede');
     alert('Ai cumpărat provocarea! Acum trebuie îndeplinită ❤️');
   } catch (e) {
     console.error('Eroare neașteptată la cumpărarea provocării:', e);
@@ -422,6 +426,7 @@ async function deleteChallenge(user, challengeId, mode) {
       alert('Nu am putut șterge provocarea. Încearcă din nou.');
       return;
     }
+    if (typeof sunetSite === 'function') sunetSite('sterge');
 
     const fullUser = await loadShopUser();
     await loadChallengesForShop(fullUser || user);

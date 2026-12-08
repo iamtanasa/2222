@@ -267,12 +267,13 @@ function applyHangmanState(state) {
 
   // un singur mesaj scurt, diferit pentru cel care alege și cel care ghicește
   const isSetter = hangmanRole === 'setter';
-  const other = state.opponentName || 'celălalt';
+  const other = state.opponentName || state.opponentLeftName || 'celălalt';
   let statusText = '';
   let askWord = false;
   switch (state.status) {
     case 'waiting':
       if (isSetter && !state.secretWordSet) { statusText = 'Alege cuvântul secret'; askWord = true; }
+      else if (state.opponentLeftName) statusText = `I-am trimis o invitație lui ${state.opponentLeftName}. Așteptăm să intre 💌`;
       else statusText = 'Așteptăm să intre și celălalt 💌';
       break;
     case 'waiting_word':
@@ -315,6 +316,11 @@ function applyHangmanState(state) {
     } else if (state.status === 'opponent_left') {
       gameSection.style.display = 'none';
       overSection.style.display = 'block';
+      // „Joacă din nou” îi trimite o invitație celui care a ieșit
+      const overText = document.getElementById('hangman-over-text');
+      if (overText) overText.textContent = 'Apasă „Joacă din nou” și îi trimitem o invitație.';
+      const reveal = document.getElementById('hangman-reveal-word');
+      if (reveal) reveal.textContent = '';
     } else {
       gameSection.style.display = 'none';
       overSection.style.display = 'none';

@@ -171,6 +171,7 @@ function petHandleSuccessfulDrop(kind) {
   // Verificăm limita zilnică ținând cont separat de mâncare și apă
   const dailyInfo = petCheckDailyLimit(kind);
   if (!dailyInfo.allowedForThisAction) {
+    if (typeof sunetSite === 'function') sunetSite('nepereche');
     petShowDailyLimitMessage(dailyInfo);
     return;
   }
@@ -186,8 +187,10 @@ function petHandleSuccessfulDrop(kind) {
   petState.unlockedPhotos = Math.min(PET_PHOTO_COUNT, unlocked);
 
   // Dacă tocmai s-a deblocat o poză nouă, afișăm imediat acea poză
+  if (typeof sunetSite === 'function') sunetSite('hrana');
   if (petState.unlockedPhotos > previousUnlocked) {
     petCurrentViewPhoto = petState.unlockedPhotos;
+    if (typeof sunetSite === 'function') sunetSite('magie', 0.45); // poză nouă deblocată
   }
 
   petClampState();
@@ -397,6 +400,7 @@ function petSetupDragAndDrop() {
 
 function petStartDrag(ev, source) {
   ev.preventDefault();
+  if (typeof sunetSite === 'function') sunetSite('apasa');
 
   const clone = source.cloneNode(true);
   clone.classList.add('dragging-clone');
@@ -479,16 +483,19 @@ function petOpenFullscreen(index) {
 
   img.src = `mic/${petFullscreenIndex}.jpeg`;
   modal.style.display = 'flex';
+  if (typeof sunetSite === 'function') sunetSite('foaie');
 }
 
 function petCloseFullscreen() {
   const modal = document.getElementById('pet-fullscreen-modal');
   if (modal) modal.style.display = 'none';
+  if (typeof sunetSite === 'function') sunetSite('inchide');
 }
 
 function petChangeFullscreenPhoto(direction) {
   if (!petState.unlockedPhotos) return;
 
+  if (typeof sunetSite === 'function') sunetSite('foaie');
   petFullscreenIndex += direction;
   if (petFullscreenIndex > petState.unlockedPhotos) petFullscreenIndex = 1;
   if (petFullscreenIndex < 1) petFullscreenIndex = petState.unlockedPhotos;
@@ -510,17 +517,19 @@ function petSetupPhotoStack() {
 
   if (btn && modal) {
     btn.addEventListener('click', () => {
+      if (typeof sunetSite === 'function') sunetSite('galerie');
       modal.classList.remove('hidden');
     });
   }
   if (close && modal) {
     close.addEventListener('click', () => {
+      if (typeof sunetSite === 'function') sunetSite('inchide');
       modal.classList.add('hidden');
     });
   }
 
   modal?.addEventListener('click', (e) => {
-    if (e.target === modal) modal.classList.add('hidden');
+    if (e.target === modal) { if (typeof sunetSite === 'function') sunetSite('inchide'); modal.classList.add('hidden'); }
   });
 
   // Evenimente pentru fullscreen viewer
@@ -545,6 +554,7 @@ function petSetupPhotoClickCycle() {
   frame.addEventListener('click', (e) => {
     if (e.target instanceof HTMLElement && e.target.id === 'pet-stack-button') return;
     if (petState.unlockedPhotos <= 1) return;
+    if (typeof sunetSite === 'function') sunetSite('poza');
     petCurrentViewPhoto += 1;
     if (petCurrentViewPhoto > petState.unlockedPhotos) petCurrentViewPhoto = 1;
     petUpdateUI();

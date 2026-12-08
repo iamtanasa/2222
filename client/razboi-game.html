@@ -10,8 +10,8 @@
   <title>Razboi - Joc</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../style.css?v=14" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="../style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=20" />
 </head>
 <body class="page-entry" data-page="razboi-game">
   <div class="bulls-container">
@@ -21,7 +21,7 @@
     <h1>Război</h1>
     <p class="subtitle" id="razboi-status-text"></p>
 
-    <div class="glass-card bulls-card masa-joc">
+    <div class="glass-card bulls-card masa-joc masa-ie">
       <main class="game-main razboi-layout">
         <section class="razboi-opponent">
           <div class="player-label">
@@ -37,8 +37,8 @@
         </section>
 
         <section class="razboi-center-info">
-          <p id="razboi-message">Așteptăm să intrați amândoi în joc.</p>
-          <p class="razboi-battle-size">Cărți în joc: <span id="razboi-battle-size">0</span></p>
+          <span id="razboi-message" class="razboi-pill">Așteptăm să intre 💌</span>
+          <span id="razboi-insigne" class="macao-insigne" hidden></span>
         </section>
 
         <section class="razboi-player">
@@ -59,7 +59,7 @@
     <div id="razboi-over-section" class="section" style="display: none; text-align: center; margin-top: 16px;">
       <div class="win-card">
         <div class="win-icon">🎉</div>
-        <h2 class="section-title" style="text-align: center;">Joc terminat</h2>
+        <h2 class="section-title macao-over-title" style="text-align: center;">Joc terminat</h2>
         <p id="razboi-over-text" class="turn-info"></p>
         <div class="win-buttons">
           <button id="razboi-play-again-overlay" class="btn-secondary">Joacă din nou</button>
@@ -69,9 +69,10 @@
     </div>
   </div>
 
-  <script src="../script.js?v=12"></script>
-  <script src="sunete.js?v=2"></script>
+  <script src="../script.js?v=15"></script>
+  <script src="sunete.js?v=7"></script>
   <script src="card-fx.js?v=2"></script>
-  <script src="razboi.js?v=2"></script>
+  <script src="masa.js?v=2"></script>
+  <script src="razboi.js?v=5"></script>
 </body>
 </html>

@@ -150,9 +150,7 @@ function handleServerMessage(message) {
         applyGameState(message.state);
         break;
       case 'error':
-        alert(message.message);
-        const statusEl = document.getElementById('status-text');
-        if (statusEl) statusEl.textContent = message.message;
+        arataToast(message.message);
         if (message.message && message.message.indexOf('Adversarul a ieșit din joc') !== -1) {
           setTimeout(() => {
             goBack();
@@ -209,290 +207,559 @@ function initLobby() {
 // GAME
 // --------------------------------------------------
 
+// starea locală a ecranului de joc
+const bc = {
+  entry: [],            // cifrele tastate acum (număr secret sau încercare)
+  faza: 'nimic',        // 'secret' | 'ghicit' | 'nimic'
+  randate: -1,          // câte încercări proprii sunt deja în listă (-1 = nimic încă)
+  note: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // carnețel: 0 normal, 1 tăiată, 2 sigură
+  ascuns: localStorage.getItem('bc-secret-ascuns') === '1',
+  animPanaLa: 0,        // până când rulează animația ultimului rezultat
+  finalCheie: null,     // pentru ce final am desenat deja ecranul
+  finalTimer: null,
+  mesajFinal: null,     // mesajul game_over (câștigător + numărul celuilalt)
+  eraRandulMeu: false,
+  oppIncercari: -1,
+};
+
+const SECRET_KEY = () => `bc-secret-${currentRoomCode}`;
+const NOTE_KEY = () => `bc-note-${currentRoomCode}`;
+const bcEl = (id) => document.getElementById(id);
+
+function sunet(nume, dupa) {
+  if (typeof sunetSite === 'function') sunetSite(nume, dupa);
+}
+
+function numeOpp(state) {
+  const s = state || lastGameState || {};
+  return formatPlayerName(s.opponentName || s.opponentLeftName || '') || 'Celălalt';
+}
+
+// „Rândul Georgianei”, „Rândul lui Andrei”
+function genitiv(nume) {
+  if (/a$/i.test(nume)) return nume.slice(0, -1) + 'ei';
+  return 'lui ' + nume;
+}
+
+function incercari(n) {
+  if (n === 1) return '1 încercare';
+  const r = n % 100;
+  return n !== 0 && (r === 0 || r >= 20) ? `${n} de încercări` : `${n} încercări`;
+}
+
+let _bcToastTimer = null;
+function arataToast(text) {
+  const t = bcEl('bc-toast');
+  if (!t) return;
+  t.textContent = text;
+  t.hidden = false;
+  t.classList.remove('bc-toast-in');
+  void t.offsetWidth;
+  t.classList.add('bc-toast-in');
+  clearTimeout(_bcToastTimer);
+  _bcToastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+}
+
 function initGame() {
   const params = new URLSearchParams(window.location.search);
   currentRoomCode = (params.get('room') || '').toUpperCase();
   currentPlayerName = params.get('player') || 'Anonim';
 
-  { const rd = document.getElementById('room-code-display'); if (rd) rd.textContent = currentRoomCode || '-'; }
-  document.getElementById('you-name').textContent = currentPlayerName;
+  bcEl('you-name').textContent = formatPlayerName(currentPlayerName);
+  mySecretValue = sessionStorage.getItem(SECRET_KEY()) || null;
+  try {
+    const n = JSON.parse(localStorage.getItem(NOTE_KEY()) || 'null');
+    if (Array.isArray(n) && n.length === 10) bc.note = n.map((v) => (v === 1 || v === 2 ? v : 0));
+  } catch (_) {}
 
   connectWebSocket()
     .then(() => {
-      sendMessage({
-        type: 'join_room',
-        roomCode: currentRoomCode,
-        playerName: currentPlayerName,
-      });
+      sendMessage({ type: 'join_room', roomCode: currentRoomCode, playerName: currentPlayerName });
     })
     .catch(() => {});
 
-  document.getElementById('set-secret-btn').addEventListener('click', onSetSecret);
-  document.getElementById('guess-btn').addEventListener('click', onGuess);
-
-  const rematchBtn = document.getElementById('rematch-btn');
-  const homeBtn = document.getElementById('home-btn');
-  if (rematchBtn) {
-    rematchBtn.addEventListener('click', () => {
-      // cerem rematch în aceeași cameră
-      sendMessage({ type: 'rematch' });
-      const rematchStatus = document.getElementById('rematch-status');
-      if (rematchStatus) {
-        rematchStatus.textContent = 'Ai cerut rematch. Așteptăm răspunsul adversarului...';
-      }
+  // tastatura de pe ecran
+  document.querySelectorAll('.bc-key').forEach((k) => {
+    k.addEventListener('click', () => adaugaCifra(k.dataset.key));
+  });
+  bcEl('bc-del').addEventListener('click', stergeCifra);
+  bcEl('bc-go').addEventListener('click', trimite);
+  // atingi o căsuță plină: cifra aceea dispare
+  document.querySelectorAll('.bc-slot').forEach((s) => {
+    s.addEventListener('click', () => {
+      const i = Number(s.dataset.index);
+      if (bc.entry[i] === undefined || bc.faza === 'nimic') return;
+      bc.entry.splice(i, 1);
+      sunet('tasta');
+      deseneazaTastare();
     });
-  }
-  if (homeBtn) {
-    homeBtn.addEventListener('click', () => {
-      goBack();
-    });
-  }
+  });
+  // tastatura fizică (calculator)
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[0-9]$/.test(e.key)) adaugaCifra(e.key);
+    else if (e.key === 'Backspace') stergeCifra();
+    else if (e.key === 'Enter' && !bcEl('bc-go').disabled) trimite();
+  });
 
-  setupDigitInputs('secret');
-  setupGuessKeypad();
+  // numărul meu: atingi și se ascunde / apare
+  bcEl('secret-display').addEventListener('click', () => {
+    bc.ascuns = !bc.ascuns;
+    localStorage.setItem('bc-secret-ascuns', bc.ascuns ? '1' : '0');
+    deseneazaSecretulMeu(lastGameState);
+  });
+
+  // regulile
+  const help = bcEl('bc-help');
+  bcEl('bc-help-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    help.hidden = !help.hidden;
+  });
+  document.addEventListener('click', (e) => {
+    if (!help.hidden && !e.target.closest('#bc-help')) help.hidden = true;
+  });
+
+  // carnețelul 0–9
+  const notes = bcEl('bc-notes');
+  for (let d = 0; d <= 9; d++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'bc-note';
+    b.dataset.d = String(d);
+    b.dataset.sunet = '';
+    b.textContent = String(d);
+    b.addEventListener('click', () => {
+      bc.note[d] = (bc.note[d] + 1) % 3;
+      sunet(bc.note[d] === 1 ? 'debifa' : bc.note[d] === 2 ? 'bifa' : 'tasta');
+      salveazaNote();
+      deseneazaNote();
+      deseneazaTastare();
+    });
+    notes.appendChild(b);
+  }
+  deseneazaNote();
+
+  bcEl('rematch-btn').addEventListener('click', () => {
+    sendMessage({ type: 'rematch' });
+    bcEl('rematch-btn').disabled = true;
+    bcEl('rematch-status').textContent = `Așteptăm pe ${numeOpp()}…`;
+  });
+  bcEl('home-btn').addEventListener('click', goBack);
+
+  deseneazaTastare();
 }
+
+function salveazaNote() {
+  try { localStorage.setItem(NOTE_KEY(), JSON.stringify(bc.note)); } catch (_) {}
+}
+
+function deseneazaNote() {
+  document.querySelectorAll('.bc-note').forEach((b) => {
+    const v = bc.note[Number(b.dataset.d)];
+    b.classList.toggle('bc-ex', v === 1);
+    b.classList.toggle('bc-ok', v === 2);
+  });
+}
+
+// ---------------- tastare ----------------
+
+function adaugaCifra(d) {
+  if (bc.faza === 'nimic' || bc.entry.length >= 4 || bc.entry.includes(d)) return;
+  bc.entry.push(d);
+  sunet('tasta');
+  deseneazaTastare(bc.entry.length - 1);
+}
+
+function stergeCifra() {
+  if (bc.faza === 'nimic' || !bc.entry.length) return;
+  bc.entry.pop();
+  sunet('tasta');
+  deseneazaTastare();
+}
+
+function deseneazaTastare(nou) {
+  const s = lastGameState || {};
+  const poateTrimite = bc.entry.length === 4 &&
+    (bc.faza === 'secret' || (bc.faza === 'ghicit' && s.isYourTurn));
+
+  document.querySelectorAll('.bc-slot').forEach((slot, i) => {
+    const d = bc.entry[i];
+    slot.textContent = d === undefined ? '' : d;
+    slot.classList.toggle('bc-plin', d !== undefined);
+    if (i === nou) {
+      slot.classList.remove('bc-pop');
+      void slot.offsetWidth;
+      slot.classList.add('bc-pop');
+    }
+  });
+
+  document.querySelectorAll('.bc-key').forEach((k) => {
+    const d = k.dataset.key;
+    k.disabled = bc.faza === 'nimic' || bc.entry.includes(d) || bc.entry.length >= 4;
+    const nota = bc.faza === 'ghicit' ? bc.note[Number(d)] : 0;
+    k.classList.toggle('bc-ex', nota === 1);
+    k.classList.toggle('bc-ok', nota === 2);
+  });
+
+  const del = bcEl('bc-del');
+  del.classList.toggle('bc-arata', bc.entry.length > 0);
+  del.disabled = bc.entry.length === 0;
+
+  const go = bcEl('bc-go');
+  go.textContent = bc.faza === 'secret' ? 'Confirmă' : 'Ghicește';
+  go.classList.toggle('bc-arata', poateTrimite);
+  go.disabled = !poateTrimite;
+}
+
+function trimite() {
+  const value = bc.entry.join('');
+  if (!/^\d{4}$/.test(value) || new Set(value).size !== 4) return;
+  if (bc.faza === 'secret') {
+    mySecretValue = value;
+    try { sessionStorage.setItem(SECRET_KEY(), value); } catch (_) {}
+    sendMessage({ type: 'set_secret', value });
+    sunet('bifa');
+  } else if (bc.faza === 'ghicit') {
+    if (!lastGameState || !lastGameState.isYourTurn) return;
+    sendMessage({ type: 'guess', value });
+    sunet('tap');
+  } else {
+    return;
+  }
+  bc.entry = [];
+  deseneazaTastare();
+}
+
+// ---------------- starea de la server ----------------
 
 function applyGameState(state) {
   if (!state) return;
+  const anterior = lastGameState;
   lastGameState = state;
 
-  const statusEl = document.getElementById('status-text');
-  const turnInfo = document.getElementById('turn-info');
-  const opponentNameEl = document.getElementById('opponent-name');
-  const secretSection = document.getElementById('secret-section');
-  const gameSection = document.getElementById('game-section');
-  const secretBtn = document.getElementById('set-secret-btn');
-  const secretWaitText = document.getElementById('secret-wait-text');
-  const overSection = document.getElementById('game-over-section');
-  const rematchStatus = document.getElementById('rematch-status');
+  const myMoves = state.myMoves || [];
+  const oppMoves = state.opponentMoves || [];
+  const opp = numeOpp(state);
 
-  if (opponentNameEl) opponentNameEl.textContent = state.opponentName || 'Așteptăm adversarul';
+  // joc nou (început sau revanșă): curățăm tot ce ținea de jocul trecut
+  const jocNou = !state.yourSecretSet && myMoves.length === 0 &&
+    (state.status === 'waiting' || state.status === 'waiting_secrets');
+  if (jocNou) {
+    mySecretValue = null;
+    try { sessionStorage.removeItem(SECRET_KEY()); } catch (_) {}
+    if (bc.note.some((v) => v)) {
+      bc.note = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      salveazaNote();
+      deseneazaNote();
+    }
+    bc.finalCheie = null;
+    bc.mesajFinal = null;
+    clearTimeout(bc.finalTimer);
+  }
 
-  // status general
-  let statusText = '';
-  let turnText = '';
+  // banda cu numele: se aprinde cine are de făcut ceva
+  const you = bcEl('you-name');
+  const oppEl = bcEl('opponent-name');
+  oppEl.textContent = state.opponentName || state.opponentLeftName ? opp : '…';
+  let euActiv = false;
+  let elActiv = false;
+  if (state.status === 'active') {
+    euActiv = !!state.isYourTurn;
+    elActiv = !state.isYourTurn;
+  } else if (state.status === 'waiting_secrets') {
+    euActiv = !state.yourSecretSet;
+    elActiv = !state.opponentSecretSet;
+  }
+  you.classList.toggle('bc-activ', euActiv);
+  oppEl.classList.toggle('bc-activ', elActiv);
+  oppEl.classList.toggle('bc-lipsa', !state.opponentName);
 
+  // pastila de stare
+  const pill = bcEl('status-text');
+  let text = '';
   switch (state.status) {
     case 'waiting':
-      statusText = 'Așteptăm să intre și celălalt în joc 💌';
-      turnText = '';
+      text = state.opponentLeftName ? `Invitație trimisă lui ${opp} 💌` : 'Așteptăm să intre 💌';
       break;
     case 'waiting_secrets':
-      statusText = 'Așteptăm numerele secrete de la ambii jucători.';
-      if (!state.yourSecretSet) {
-        turnText = 'Trimite numărul tău secret.';
-      } else if (!state.opponentSecretSet) {
-        turnText = 'Așteptăm numărul secret al adversarului.';
-      } else {
-        turnText = 'Se pregătește primul tur...';
-      }
+      text = !state.yourSecretSet ? 'Alege-ți numărul' : `${opp} își alege numărul…`;
       break;
     case 'active':
-      statusText = 'Joc în desfășurare.';
-      if (state.isYourTurn) {
-        turnText = 'Este rândul tău. Ghiceste numărul adversarului.';
-      } else {
-        turnText = 'Este rândul adversarului. Așteaptă mutarea lui.';
-      }
+      text = state.isYourTurn ? 'Rândul tău' : `Rândul ${genitiv(opp)}`;
       break;
-    case 'finished':
-      statusText = 'Joc terminat.';
-      break;
-    case 'opponent_left':
-      statusText = 'Adversarul a părăsit jocul.';
-      break;
-    default:
-      statusText = 'Stare necunoscută.';
+    default: // finalul își are textul lui
+      text = '';
   }
+  pill.textContent = text;
+  pill.hidden = !text;
+  pill.classList.toggle('bc-pill-eu', state.status === 'active' && !!state.isYourTurn);
 
-  if (statusEl) statusEl.textContent = statusText;
-  if (turnInfo) turnInfo.textContent = turnText;
-
-  // mesaj special când ți-ai introdus numărul și aștepți adversarul
-  if (secretWaitText) {
-    if (state.yourSecretSet && (!state.opponentName || !state.opponentSecretSet)) {
-      secretWaitText.textContent = 'Ai ales numărul. Așteptăm ca adversarul să intre și să își introducă numărul secret.';
-    } else {
-      secretWaitText.textContent = '';
-    }
+  // a venit rândul meu: un sunet mic
+  const randulMeu = state.status === 'active' && !!state.isYourTurn;
+  if (randulMeu && !bc.eraRandulMeu && anterior && anterior.status === 'active') {
+    sunet('tap', Math.max(0, (bc.animPanaLa - Date.now()) / 1000));
   }
+  bc.eraRandulMeu = randulMeu;
 
-  // controllere secret
-  const canSetSecret = !state.yourSecretSet && state.status !== 'finished' && state.status !== 'active';
-  setSecretEnabled(canSetSecret);
-  if (secretBtn) secretBtn.disabled = !canSetSecret;
+  // faza tastaturii
+  const fazaVeche = bc.faza;
+  if ((state.status === 'waiting' || state.status === 'waiting_secrets') && !state.yourSecretSet) bc.faza = 'secret';
+  else if (state.status === 'active') bc.faza = 'ghicit';
+  else bc.faza = 'nimic';
+  if (bc.faza !== fazaVeche) bc.entry = [];
 
-  // controllere guess
-  const canGuess = state.status === 'active' && state.isYourTurn;
-  setGuessEnabled(canGuess);
+  const play = bcEl('bc-play');
+  const tastatura = bc.faza !== 'nimic';
+  bcEl('bc-slots').hidden = !tastatura;
+  bcEl('bc-keypad').hidden = !tastatura;
+  document.querySelector('.bc-actions').hidden = !tastatura;
+  bcEl('bc-notes').hidden = state.status !== 'active';
+  play.classList.toggle('bc-faza-secret', bc.faza === 'secret');
+  play.classList.toggle('bc-nu-e-randul', bc.faza === 'ghicit' && !state.isYourTurn);
+  deseneazaTastare();
 
-  renderMoves('my-moves', state.myMoves || []);
+  deseneazaSecretulMeu(state);
+  deseneazaAdversarul(state, oppMoves);
+  renderMoves(myMoves);
 
-  // dacă începe un joc nou (nu ai încă număr setat), curățăm casetele și valoarea locală
-  if (!state.yourSecretSet) {
-    mySecretValue = null;
-    clearDigits('secret');
+  // finalul
+  const terminat = state.status === 'finished' || state.status === 'opponent_left';
+  if (terminat) {
+    programeazaFinalul(state);
+  } else {
+    clearTimeout(bc.finalTimer);
+    bcEl('game-over-section').hidden = true;
+    play.hidden = false;
   }
-  if (state.status !== 'active') {
-    clearDigits('guess');
-  }
-
-  // comutăm între ecranul de alegere a numărului și ecranul de joc
-  if (secretSection && gameSection) {
-    if (state.status === 'active' || state.status === 'finished' || state.status === 'opponent_left') {
-      secretSection.style.display = 'none';
-      gameSection.style.display = 'block';
-    } else {
-      gameSection.style.display = 'none';
-      secretSection.style.display = 'block';
-    }
-  }
-
-  // ecranul de final se arată doar când status-ul este finished
-  if (overSection) {
-    if (state.status === 'finished') {
-      overSection.style.display = 'block';
-    } else {
-      overSection.style.display = 'none';
-    }
-  }
-
-  // status vizual pentru rematch
-  if (rematchStatus) {
-    if (state.status === 'finished') {
-      if (state.yourRematch && !state.opponentRematch) {
-        rematchStatus.textContent = 'Ai cerut rematch. Așteptăm răspunsul adversarului...';
-      } else if (state.yourRematch && state.opponentRematch) {
-        rematchStatus.textContent = 'Rematch acceptat! Alege un nou număr secret.';
-      } else if (!state.yourRematch && state.opponentRematch) {
-        rematchStatus.textContent = 'Adversarul vrea rematch. Apasă Rematch dacă vrei să continui.';
-      } else {
-        rematchStatus.textContent = '';
-      }
-    } else {
-      rematchStatus.textContent = '';
-    }
-  }
-
-  updateLastResult(state);
-
-  // actualizăm și afișarea locală a numărului secret
-  updateSecretDisplay(state);
+  deseneazaRevansa(state);
 }
 
-function setGuessEnabled(enabled) {
-  const guessBtn = document.getElementById('guess-btn');
-  const keys = document.querySelectorAll('.keypad-key');
-  guessActive = enabled;
-
-  keys.forEach((key) => {
-    key.disabled = !enabled;
-  });
-
-  if (!guessBtn) return;
-  const current = getGuessValueFromBoxes();
-  // butonul devine activ doar dacă este rândul tău și ai 4 cifre
-  guessBtn.disabled = !enabled || current.length !== 4;
-}
-
-function renderMoves(listId, moves) {
-  const el = document.getElementById(listId);
-  if (!el) return;
-  el.innerHTML = '';
-  moves.forEach((move) => {
-    const li = document.createElement('li');
-    if (typeof move.turn === 'number') {
-      const turnSpan = document.createElement('span');
-      turnSpan.className = 'move-turn';
-      turnSpan.textContent = `#${move.turn}`;
-      li.appendChild(turnSpan);
-    }
-    const guessSpan = document.createElement('span');
-    guessSpan.className = 'moves-guess digit-boxes';
-
-    (move.guess || '').split('').forEach((d) => {
-      const box = document.createElement('span');
-      box.className = 'digit-box digit-box-small';
-      box.textContent = d;
-      guessSpan.appendChild(box);
+function deseneazaSecretulMeu(state) {
+  const btn = bcEl('secret-display');
+  const boxes = bcEl('secret-boxes');
+  if (!state || !state.yourSecretSet || !mySecretValue || mySecretValue.length !== 4) {
+    btn.hidden = true;
+    return;
+  }
+  btn.hidden = false;
+  btn.classList.toggle('bc-ascuns', bc.ascuns);
+  const cifre = bc.ascuns ? '••••' : mySecretValue;
+  if (boxes.textContent !== cifre) {
+    boxes.innerHTML = '';
+    cifre.split('').forEach((d) => {
+      const s = document.createElement('span');
+      s.textContent = d;
+      boxes.appendChild(s);
     });
+  }
+}
 
-    const resultSpan = document.createElement('span');
-    resultSpan.className = 'moves-result';
-    // folosim emoticoane și colorăm numerele ca la ultimul rezultat
-    resultSpan.innerHTML = `
-      <span class="bulls-count">🐂 ${move.bulls}</span>
-      &nbsp;&nbsp;
-      <span class="cows-count">🐄 ${move.cows}</span>
-    `;
+// scorul unei încercări: 🐂 = cifre pe locul bun, 🐄 = cifre bune pe alt loc
+function puncte(bulls, cows, mici) {
+  const wrap = document.createElement('span');
+  wrap.className = 'bc-scor' + (mici ? ' bc-scor-mic' : '');
+  [['🐂', bulls, 'bc-s-bull'], ['🐄', cows, 'bc-s-cow']].forEach(([icon, n, cls]) => {
+    const chip = document.createElement('span');
+    chip.className = `bc-s ${cls}` + (n ? '' : ' bc-s-zero');
+    chip.innerHTML = `<span class="bc-s-icon">${icon}</span><b>${n}</b>`;
+    wrap.appendChild(chip);
+  });
+  wrap.setAttribute('aria-label', `${bulls} bulls, ${cows} cows`);
+  return wrap;
+}
 
-    li.appendChild(guessSpan);
-    li.appendChild(resultSpan);
-    el.appendChild(li);
+function deseneazaAdversarul(state, oppMoves) {
+  const el = bcEl('bc-opp');
+  const n = oppMoves.length;
+  if (!n || state.status === 'waiting' || state.status === 'waiting_secrets') {
+    el.hidden = true;
+    bc.oppIncercari = n;
+    return;
+  }
+  let best = oppMoves[0];
+  oppMoves.forEach((m) => {
+    if (m.bulls > best.bulls || (m.bulls === best.bulls && m.cows > best.cows)) best = m;
+  });
+  el.hidden = false;
+  el.innerHTML = '';
+  const t = document.createElement('span');
+  t.textContent = `${numeOpp(state)} · ${incercari(n)} · record`;
+  el.appendChild(t);
+  el.appendChild(puncte(best.bulls, best.cows, true));
+  if (bc.oppIncercari >= 0 && n > bc.oppIncercari) {
+    el.classList.remove('bc-puls');
+    void el.offsetWidth;
+    el.classList.add('bc-puls');
+  }
+  bc.oppIncercari = n;
+}
+
+function randMutare(move, anim) {
+  const li = document.createElement('li');
+  li.className = 'bc-move' + (move.bulls === 4 ? ' bc-move-win' : '');
+  const nr = document.createElement('span');
+  nr.className = 'bc-nr';
+  nr.textContent = move.turn || '';
+  li.appendChild(nr);
+
+  const cifre = document.createElement('span');
+  cifre.className = 'bc-digits';
+  (move.guess || '').split('').forEach((d, i) => {
+    const s = document.createElement('span');
+    s.className = 'bc-d';
+    s.textContent = d;
+    if (anim) {
+      s.classList.add('bc-flip');
+      s.style.animationDelay = `${i * 0.12}s`;
+    }
+    cifre.appendChild(s);
+  });
+  li.appendChild(cifre);
+
+  const dots = puncte(move.bulls, move.cows, false);
+  if (anim) {
+    dots.querySelectorAll('.bc-s').forEach((chip, j) => {
+      chip.classList.add('bc-aprinde');
+      chip.style.animationDelay = `${0.6 + j * 0.3}s`;
+    });
+  }
+  li.appendChild(dots);
+  return li;
+}
+
+function renderMoves(moves) {
+  const list = bcEl('my-moves');
+  if (moves.length < bc.randate || bc.randate < 0) {
+    // prima desenare sau joc nou: lista întreagă, fără animație
+    list.innerHTML = '';
+    for (let i = moves.length - 1; i >= 0; i--) list.appendChild(randMutare(moves[i], false));
+    bc.randate = moves.length;
+    return;
+  }
+  for (let i = bc.randate; i < moves.length; i++) {
+    const ultima = i === moves.length - 1;
+    list.insertBefore(randMutare(moves[i], ultima), list.firstChild);
+    if (ultima) anuntaRezultatul(moves[i]);
+  }
+  bc.randate = moves.length;
+}
+
+// sunetele rezultatului: cifrele se întorc una câte una, apoi se aprind punctele
+function anuntaRezultatul(move) {
+  for (let i = 0; i < 4; i++) sunet('cifra', i * 0.12);
+  for (let j = 0; j < move.bulls; j++) sunet('bull', 0.6 + j * 0.12);
+  for (let j = 0; j < move.cows; j++) sunet('cow', 0.9 + j * 0.12);
+  if (!move.bulls && !move.cows) sunet('debifa', 0.65);
+  bc.animPanaLa = Date.now() + 1500;
+}
+
+// ---------------- finalul ----------------
+
+function programeazaFinalul(state) {
+  const cheie = `${state.status}:${(state.myMoves || []).length}:${(state.opponentMoves || []).length}`;
+  if (bc.finalCheie === cheie) return;
+  bc.finalCheie = cheie;
+  clearTimeout(bc.finalTimer);
+  const asteapta = Math.max(0, bc.animPanaLa - Date.now());
+  bc.finalTimer = setTimeout(() => arataFinalul(lastGameState), asteapta);
+}
+
+function arataFinalul(state) {
+  if (!state) return;
+  const over = bcEl('game-over-section');
+  const plecat = state.status === 'opponent_left';
+  const myMoves = state.myMoves || [];
+  const oppMoves = state.opponentMoves || [];
+  const myLast = myMoves[myMoves.length - 1];
+  const oppLast = oppMoves[oppMoves.length - 1];
+
+  let castigator = null;
+  if (bc.mesajFinal) castigator = bc.mesajFinal.winner;
+  else if (myLast && myLast.bulls === 4) castigator = 'you';
+  else if (oppLast && oppLast.bulls === 4) castigator = 'opponent';
+
+  const titlu = bcEl('bc-over-title');
+  const text = bcEl('game-over-text');
+  const reveal = bcEl('bc-reveal');
+  over.classList.toggle('bc-over-win', castigator === 'you' && !plecat);
+
+  if (plecat && !castigator) {
+    titlu.hidden = true;
+    text.textContent = `${numeOpp(state)} a ieșit din joc`;
+    text.hidden = false;
+    reveal.hidden = true;
+  } else {
+    titlu.hidden = false;
+    titlu.textContent = castigator === 'you' ? 'Felicitări 🎉' : 'Data viitoare 💪';
+    text.hidden = true;
+    reveal.hidden = false;
+
+    const eu = mySecretValue || (castigator === 'opponent' && oppLast ? oppLast.guess : null);
+    const el = (bc.mesajFinal && bc.mesajFinal.opponentSecret) ||
+      (castigator === 'you' && myLast ? myLast.guess : null);
+    bcEl('bc-reveal-me-name').textContent = 'Tu';
+    bcEl('bc-reveal-opp-name').textContent = numeOpp(state);
+    bcEl('bc-reveal-me-tries').textContent = incercari(myMoves.length);
+    bcEl('bc-reveal-opp-tries').textContent = incercari(oppMoves.length);
+    document.querySelectorAll('.bc-reveal-col').forEach((c, i) => {
+      c.classList.toggle('bc-castigator', (i === 0) === (castigator === 'you'));
+    });
+    cifreFinal(bcEl('bc-reveal-me'), eu, 0);
+    cifreFinal(bcEl('opponent-secret-boxes'), el, 1);
+    for (let i = 0; i < 8; i++) sunet('cifra', 0.25 + i * 0.16);
+  }
+
+  bcEl('bc-play').hidden = true;
+  over.hidden = false;
+  over.classList.remove('bc-intra');
+  void over.offsetWidth;
+  over.classList.add('bc-intra');
+
+  if (bc.mesajFinal && !bc.mesajFinal.efecte) {
+    bc.mesajFinal.efecte = true;
+    if (bc.mesajFinal.winner === 'you') {
+      sunet('victorie');
+      triggerConfetti();
+    } else {
+      sunet('infrangere');
+    }
+  }
+  deseneazaRevansa(state);
+}
+
+// cifrele celor două numere se întorc pe rând, alternând între coloane
+function cifreFinal(cont, numar, coloana) {
+  cont.innerHTML = '';
+  (numar || '????').split('').forEach((d, i) => {
+    const s = document.createElement('span');
+    s.className = 'bc-d bc-flip';
+    s.textContent = d;
+    s.style.animationDelay = `${0.25 + (i * 2 + coloana) * 0.16}s`;
+    cont.appendChild(s);
   });
 }
 
-function onSetSecret() {
-  const value = collectDigits('secret');
-  if (!value) return;
-  mySecretValue = value;
-  sendMessage({ type: 'set_secret', value });
-}
-
-function onGuess() {
-  const value = collectDigits('guess');
-  if (!value) return;
-  sendMessage({ type: 'guess', value });
-  clearDigits('guess');
+function deseneazaRevansa(state) {
+  const st = bcEl('rematch-status');
+  const btn = bcEl('rematch-btn');
+  const opp = numeOpp(state);
+  btn.disabled = state.status === 'finished' && !!state.yourRematch;
+  if (state.status === 'finished') {
+    if (state.yourRematch && !state.opponentRematch) st.textContent = `Așteptăm pe ${opp}…`;
+    else if (!state.yourRematch && state.opponentRematch) st.textContent = `${opp} vrea revanșa 🔥`;
+    else st.textContent = '';
+  } else if (state.status === 'opponent_left') {
+    st.textContent = 'Îi trimitem o invitație să revină';
+  } else {
+    st.textContent = '';
+  }
 }
 
 function handleGameOver(message) {
-  const statusEl = document.getElementById('status-text');
-  const secretSection = document.getElementById('secret-section');
-  const gameSection = document.getElementById('game-section');
-  const overSection = document.getElementById('game-over-section');
-  const overText = document.getElementById('game-over-text');
-  const winnerNameEl = document.getElementById('winner-name');
-  const oppReveal = document.getElementById('opponent-secret-reveal');
-  const oppBoxes = document.getElementById('opponent-secret-boxes');
-
-  let text = '';
-  let winnerName = '';
-  if (message.winner === 'you') {
-    winnerName = currentPlayerName || 'Tu';
-    text = `A câștigat ${winnerName}! Ai câștigat acest duel!`;
-
-    // Înregistrăm victoria pentru Bulls & Cows, dacă există login real
-    if (typeof recordWin === 'function') {
-      recordWin('bulls');
-    }
-  } else {
-    winnerName = (lastGameState && lastGameState.opponentName) || 'Adversarul';
-    text = `A câștigat ${winnerName}. Adversarul a ghicit primul numărul tău secret.`;
-  }
-
-  if (statusEl) statusEl.textContent = 'Joc terminat.';
-
-  if (secretSection) secretSection.style.display = 'none';
-  if (gameSection) gameSection.style.display = 'none';
-  if (overSection) overSection.style.display = 'block';
-  if (overText) overText.textContent = text;
-  if (winnerNameEl) winnerNameEl.textContent = winnerName;
-
-  if (message.opponentSecret && oppReveal && oppBoxes) {
-    oppReveal.style.display = 'block';
-    oppBoxes.innerHTML = '';
-    message.opponentSecret.split('').forEach((d) => {
-      const span = document.createElement('span');
-      span.className = 'digit-box';
-      span.textContent = d;
-      oppBoxes.appendChild(span);
-    });
-  }
-
-  triggerConfetti();
-  setGuessEnabled(false);
-  setSecretEnabled(false);
+  bc.mesajFinal = { winner: message.winner, opponentSecret: message.opponentSecret || null, efecte: false };
+  if (message.winner === 'you' && typeof recordWin === 'function') recordWin('bulls');
+  bc.finalCheie = null; // redesenăm finalul cu numărul celuilalt
+  if (lastGameState) programeazaFinalul(Object.assign({}, lastGameState, { status: 'finished' }));
 }
 
 function goBack() {
@@ -505,7 +772,6 @@ function goBack() {
 
 window.addEventListener('DOMContentLoaded', () => {
   const page = document.body.dataset.page;
-  // ne asigurăm că butonul de întoarcere funcționează pe orice pagină
   document.querySelectorAll('.back-button').forEach((el) => {
     el.addEventListener('click', goBack);
   });
@@ -517,204 +783,19 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-// actualizează afișarea locală a numărului secret în 4 casete
-function updateSecretDisplay(state) {
-  const display = document.getElementById('secret-display');
-  const boxes = document.getElementById('secret-boxes');
-  if (!display || !boxes) return;
-
-  if (!state.yourSecretSet || !mySecretValue || mySecretValue.length !== 4) {
-    display.style.display = 'none';
-    boxes.innerHTML = '';
-    return;
-  }
-
-  display.style.display = 'block';
-  boxes.innerHTML = '';
-  mySecretValue.split('').forEach((d) => {
-    const span = document.createElement('span');
-    span.className = 'digit-box';
-    span.textContent = d;
-    boxes.appendChild(span);
-  });
-}
-
-// setează enable/disable pe inputurile pentru numărul secret
-function setSecretEnabled(enabled) {
-  const inputs = document.querySelectorAll('.digit-input[data-group="secret"]');
-  inputs.forEach((inp) => {
-    inp.disabled = !enabled;
-  });
-  if (enabled && inputs[0]) inputs[0].focus();
-}
-
-// inițializează comportamentul UX pentru inputurile tip 4 casete
-// inițializează keypad-ul pentru ghicit (0-9 și ștergere)
-function setupGuessKeypad() {
-  const keys = document.querySelectorAll('.keypad-key');
-  if (!keys.length) return;
-
-  keys.forEach((key) => {
-    key.addEventListener('click', () => {
-      const k = key.dataset.key;
-      if (k === 'del') {
-        deleteLastGuessDigit();
-      } else {
-        addGuessDigit(k);
-      }
-    });
-  });
-}
-
-function getGuessBoxes() {
-  return Array.from(document.querySelectorAll('.guess-box'));
-}
-
-function getGuessValueFromBoxes() {
-  return getGuessBoxes()
-    .map((b) => (b.textContent || '').trim())
-    .join('');
-}
-
-function addGuessDigit(digit) {
-  if (!guessActive) return;
-  const boxes = getGuessBoxes();
-  if (!boxes.length) return;
-
-  const current = getGuessValueFromBoxes();
-  if (current.includes(digit)) return; // toate cifrele trebuie să fie distincte
-
-  for (let i = 0; i < boxes.length; i++) {
-    if (!boxes[i].textContent) {
-      boxes[i].textContent = digit;
-      break;
-    }
-  }
-  updateGuessButtonForBoxes();
-}
-
-function deleteLastGuessDigit() {
-  const boxes = getGuessBoxes();
-  for (let i = boxes.length - 1; i >= 0; i--) {
-    if (boxes[i].textContent) {
-      boxes[i].textContent = '';
-      break;
-    }
-  }
-  updateGuessButtonForBoxes();
-}
-
-function updateGuessButtonForBoxes() {
-  const guessBtn = document.getElementById('guess-btn');
-  if (!guessBtn) return;
-  const value = getGuessValueFromBoxes();
-  guessBtn.disabled = !guessActive || value.length !== 4;
-}
-
-function setupDigitInputs(group) {
-  const inputs = Array.from(document.querySelectorAll(`.digit-input[data-group="${group}"]`));
-  inputs.forEach((input, index) => {
-    input.addEventListener('input', (e) => {
-      let val = input.value.replace(/\D/g, '');
-      if (val.length > 1) val = val.slice(-1);
-      input.value = val;
-      if (val && index < inputs.length - 1) {
-        inputs[index + 1].focus();
-      }
-    });
-
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Backspace' && !input.value && index > 0) {
-        inputs[index - 1].focus();
-      }
-    });
-  });
-}
-
-// concatenează cele 4 cifre dintr-un grup; validează distinct și numeric
-function collectDigits(group) {
-  if (group === 'guess') {
-    const value = getGuessValueFromBoxes();
-    if (value.length !== 4 || !/^\d{4}$/.test(value)) {
-      alert('Te rog introdu 4 cifre DISTINCTE folosind butoanele de jos.');
-      return null;
-    }
-    const set = new Set(value.split(''));
-    if (set.size !== 4) {
-      alert('Toate cifrele trebuie să fie diferite.');
-      return null;
-    }
-    return value;
-  }
-
-  const inputs = Array.from(document.querySelectorAll(`.digit-input[data-group="${group}"]`));
-  const value = inputs.map((i) => i.value).join('');
-  if (value.length !== 4 || !/^\d{4}$/.test(value)) {
-    alert('Te rog introdu 4 cifre DISTINCTE.');
-    return null;
-  }
-  const set = new Set(value.split(''));
-  if (set.size !== 4) {
-    alert('Toate cifrele trebuie să fie diferite.');
-    return null;
-  }
-  return value;
-}
-
-function clearDigits(group) {
-  if (group === 'guess') {
-    const boxes = getGuessBoxes();
-    boxes.forEach((b) => {
-      b.textContent = '';
-    });
-    updateGuessButtonForBoxes();
-    return;
-  }
-
-  const inputs = Array.from(document.querySelectorAll(`.digit-input[data-group="${group}"]`));
-  inputs.forEach((i) => {
-    i.value = '';
-  });
-  if (inputs[0]) inputs[0].focus();
-}
-
-// actualizează feedback-ul ultimei mutări proprii
-function updateLastResult(state) {
-  const box = document.getElementById('last-result');
-  if (!box) return;
-  const moves = state.myMoves || [];
-  if (!moves.length) {
-    box.textContent = 'Aici va apărea feedback-ul ultimei tale încercări.';
-    return;
-  }
-  const last = moves[moves.length - 1];
-  box.innerHTML = `<strong>${last.guess}</strong> → 
-    <span class="bulls-count">🐂 ${last.bulls} Bulls</span> &nbsp; 
-    <span class="cows-count">🐄 ${last.cows} Cows</span>`;
-}
-
-// pornește un mic efect de confetti în fereastra de felicitare
+// confetti în fereastra de final
 function triggerConfetti() {
-  const container = document.getElementById('confetti-container');
+  const container = bcEl('confetti-container');
   if (!container) return;
   container.innerHTML = '';
-
   const colors = ['#ff4d6d', '#ffd166', '#06d6a0', '#118ab2', '#ffffff'];
-  const pieces = 80;
-
-  for (let i = 0; i < pieces; i++) {
+  for (let i = 0; i < 70; i++) {
     const piece = document.createElement('div');
     piece.className = 'confetti-piece';
-    const left = Math.random() * 100;
-    const duration = 2 + Math.random() * 2;
-    const delay = Math.random() * 1;
-    const color = colors[Math.floor(Math.random() * colors.length)];
-
-    piece.style.left = `${left}%`;
-    piece.style.backgroundColor = color;
-    piece.style.animationDuration = `${duration}s`;
-    piece.style.animationDelay = `${delay}s`;
-
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+    piece.style.animationDuration = `${2 + Math.random() * 2}s`;
+    piece.style.animationDelay = `${Math.random()}s`;
     container.appendChild(piece);
   }
 }

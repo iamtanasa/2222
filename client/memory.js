@@ -520,13 +520,15 @@ function applyMemoryState(state) {
   let statusText = '';
   switch (state.status) {
     case 'waiting':
-      statusText = 'Așteptăm să intre și celălalt în joc 💌';
+      statusText = state.opponentLeftName
+        ? `I-am trimis o invitație lui ${state.opponentLeftName}. Așteptăm să intre 💌`
+        : 'Așteptăm să intre și celălalt în joc 💌';
       break;
     case 'active':
       statusText = 'Joc in desfasurare.';
       break;
     case 'finished':
-      statusText = 'Joc terminat.';
+      statusText = state.opponentLeftName ? `${state.opponentLeftName} a ieșit din joc.` : 'Joc terminat.';
       break;
     default:
       statusText = '';
@@ -538,6 +540,16 @@ function applyMemoryState(state) {
     if (overSection) overSection.style.display = 'none';
   } else if (state.status === 'finished') {
     if (overSection) overSection.style.display = 'block';
+    // celălalt a ieșit: „Joacă din nou” îi trimite o invitație
+    if (state.opponentLeftName) {
+      const overText = document.getElementById('memory-over-text');
+      const detail = document.getElementById('memory-over-detail');
+      if (overText) overText.textContent = `${state.opponentLeftName} a ieșit din joc.`;
+      if (detail) detail.textContent = 'Apasă „Joacă din nou” și îi trimitem o invitație.';
+    }
+  } else if (overSection) {
+    // așteptăm adversarul: fereastra de final dispare
+    overSection.style.display = 'none';
   }
 
   // Textul despre jucători apare doar cât așteptăm adversarul.

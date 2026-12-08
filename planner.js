@@ -68,6 +68,7 @@ async function deletePlannerEvent(id) {
     alert('Nu am putut șterge întâlnirea: ' + error.message);
     return;
   }
+  if (typeof sunetSite === 'function') sunetSite('sterge');
   plannerEvents = plannerEvents.filter((e) => e.id !== id);
   renderPlannerList();
   updatePlannerCountdown();
@@ -132,6 +133,7 @@ function renderPlannerList() {
     delBtn.type = 'button';
     delBtn.className = 'planner-delete';
     delBtn.textContent = 'Șterge';
+    delBtn.dataset.sunet = ''; // sunetul vine după ștergere
     delBtn.addEventListener('click', () => deletePlannerEvent(ev.id));
 
     header.appendChild(titleEl);
@@ -216,10 +218,12 @@ function initPlanner() {
 
       const ok = await addPlannerEvent(title, dateVal, timeVal);
       if (!ok) {
+        if (typeof sunetSite === 'function') sunetSite('gresit');
         alert('Data aleasă trebuie să fie în viitor.');
         return;
       }
 
+      if (typeof sunetSite === 'function') sunetSite('adauga');
       titleInput.value = '';
       // nu resetăm neapărat data/ora, ca să fie ușor pentru mai multe întâlniri apropiate
 
@@ -375,6 +379,13 @@ function drawWheel(targetCanvasId) {
   ctx.fillText('💕', cx, cy);
 }
 
+// Felia de sub săgeată (sus); când se schimbă, roata face „tic”.
+function feliaRoataPlanner(unghi, n) {
+  let a = (-Math.PI / 2 - unghi) % (2 * Math.PI);
+  if (a < 0) a += 2 * Math.PI;
+  return Math.floor(a / ((2 * Math.PI) / n)) % n;
+}
+
 function spinWheel() {
   if (wheelSpinning || wheelItems.length === 0) return;
   wheelSpinning = true;
@@ -402,6 +413,7 @@ function spinWheel() {
   function easeOutCubic(t) {
     return 1 - Math.pow(1 - t, 3);
   }
+  let feliaTic = feliaRoataPlanner(wheelAngle, wheelItems.length);
 
   function animate(now) {
     const elapsed = now - startTime;
@@ -409,6 +421,8 @@ function spinWheel() {
     const eased = easeOutCubic(progress);
 
     wheelAngle = startAngle + totalRotation * eased;
+    const felie = feliaRoataPlanner(wheelAngle, wheelItems.length);
+    if (felie !== feliaTic) { feliaTic = felie; if (typeof sunetSite === 'function') sunetSite('tic'); }
     drawWheel('wheel-canvas');
     drawWheel('wheel-canvas-zoom');
 
@@ -435,6 +449,7 @@ function showWheelResult() {
 
   const winIndex = Math.floor(pointerAngle / sliceAngle) % n;
   const winner = wheelItems[winIndex];
+  if (typeof sunetSite === 'function') sunetSite('magie');
 
   // Show result in both the main area and zoom overlay
   ['wheel-result', 'wheel-result-zoom'].forEach(elId => {
@@ -481,6 +496,7 @@ function renderCustomList() {
   list.querySelectorAll('.wheel-tag-remove').forEach(btn => {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.idx, 10);
+      if (typeof sunetSite === 'function') sunetSite('sterge');
       customItems.splice(idx, 1);
       saveCustomItems();
       rebuildWheelItems();
@@ -556,6 +572,7 @@ function initWheel() {
       return;
     }
     customItems.push(val);
+    if (typeof sunetSite === 'function') sunetSite('adauga');
     saveCustomItems();
     rebuildWheelItems();
     drawWheel('wheel-canvas');

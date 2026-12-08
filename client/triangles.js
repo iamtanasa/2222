@@ -1022,9 +1022,14 @@ function applyTrianglesState(state) {
   if (youNameEl && state.youName) youNameEl.textContent = state.youName;
 
   if (statusEl) {
-    if (state.status === 'waiting') statusEl.textContent = 'Așteptăm să intre și celălalt în joc 💌';
-    else if (state.status === 'active') statusEl.textContent = '';
-    else if (state.status === 'finished') statusEl.textContent = 'Joc terminat.';
+    if (state.status === 'waiting') {
+      statusEl.textContent = state.opponentLeftName
+        ? `I-am trimis o invitație lui ${state.opponentLeftName}. Așteptăm să intre 💌`
+        : 'Așteptăm să intre și celălalt în joc 💌';
+    } else if (state.status === 'active') statusEl.textContent = '';
+    else if (state.status === 'finished') {
+      statusEl.textContent = state.opponentLeftName ? `${state.opponentLeftName} a ieșit din joc.` : 'Joc terminat.';
+    }
   }
 
   if (turnIndicator) turnIndicator.textContent = '';
@@ -1087,6 +1092,15 @@ function applyTrianglesState(state) {
 
   if (overSection && state.status !== 'finished') {
     overSection.style.display = 'none';
+  }
+
+  // celălalt a ieșit: arătăm „Joacă din nou” (îi trimite o invitație) și „Acasă”
+  if (overSection && state.status === 'finished' && state.opponentLeftName) {
+    overSection.style.display = 'block';
+    const overText = document.getElementById('triangles-over-text');
+    if (overText) {
+      overText.textContent = `${state.opponentLeftName} a ieșit din joc. Apasă „Joacă din nou” și îi trimitem o invitație.`;
+    }
   }
 
   if (endGameButton) {

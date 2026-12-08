@@ -1,0 +1,482 @@
+/* ==================== BULLS & COWS ==================== */
+.bc-card {
+  position: relative;
+  padding: 22px 18px 20px;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.bc-card [hidden] { display: none !important; }
+/* resetăm stilul general al butoanelor din site (fără să batem clasele de mai jos) */
+:where(.bc-card) button {
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  width: auto;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+/* fără „ridicarea” generală a butoanelor (pe telefon rămânea agățată după atingere) */
+:where(.bc-card) button:hover { transform: none; filter: none; }
+.bc-card .bc-go:hover, .bc-card .bc-btn-main:hover { box-shadow: 0 8px 20px rgba(255, 77, 109, 0.3); }
+.bc-card .bc-key:hover, .bc-card .bc-note:hover, .bc-card .bc-slot:hover,
+.bc-card .bc-del:hover, .bc-card .bc-help:hover, .bc-card .bc-mysecret:hover,
+.bc-card .bc-btn:not(.bc-btn-main):hover { box-shadow: none; }
+
+/* ---- regulile ---- */
+.bc-help {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 3;
+}
+.bc-help-pop {
+  position: absolute;
+  top: 46px;
+  right: 12px;
+  left: 12px;
+  z-index: 5;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(40, 18, 60, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  text-align: left;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #fff;
+  animation: bcIn 0.2s ease;
+}
+.bc-help-pop p { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bc-help-pop p:last-child { margin-bottom: 0; }
+.bc-help-pop s { opacity: 0.6; }
+.bc-ok-txt { color: #7dffb0; }
+
+/* ---- banda cu numele + pastila ---- */
+.bc-band {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 1rem;
+  padding: 0 30px;
+}
+.bc-player {
+  color: rgba(255, 255, 255, 0.55);
+  padding: 3px 10px;
+  border-radius: 999px;
+  transition: color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
+}
+.bc-player.bc-activ {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 14px rgba(255, 209, 102, 0.35);
+}
+.bc-player.bc-lipsa { opacity: 0.5; }
+.bc-sep { color: rgba(255, 255, 255, 0.4); }
+
+.bc-pill {
+  display: inline-block;
+  margin: 10px auto 4px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+.bc-pill.bc-pill-eu {
+  color: #fff;
+  background: linear-gradient(45deg, #ff4d6d, #ffb703);
+  box-shadow: 0 6px 18px rgba(255, 77, 109, 0.35);
+  animation: bcRespira 2.4s ease-in-out infinite;
+}
+@keyframes bcRespira {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+/* ---- numărul meu + adversarul ---- */
+.bc-info {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 4px;
+  min-height: 0;
+}
+.bc-mysecret {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+}
+.bc-lock { font-size: 0.8rem; }
+.bc-mini { display: inline-flex; gap: 3px; }
+.bc-mini span {
+  min-width: 16px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0;
+}
+.bc-mysecret.bc-ascuns .bc-mini span { opacity: 0.7; }
+
+.bc-opp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.85);
+}
+.bc-opp.bc-puls { animation: bcPuls 0.7s ease; }
+@keyframes bcPuls {
+  0% { background: rgba(255, 255, 255, 0.08); }
+  30% { background: rgba(255, 209, 102, 0.3); }
+  100% { background: rgba(255, 255, 255, 0.08); }
+}
+
+/* ---- căsuțele ---- */
+.bc-slots {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 14px;
+}
+.bc-slot {
+  width: 56px;
+  height: 64px;
+  border-radius: 16px;
+  border: 2px dashed rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 1.8rem;
+  font-weight: 700;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.bc-slot.bc-plin {
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.18);
+}
+.bc-faza-secret .bc-slot.bc-plin {
+  border-color: rgba(255, 209, 102, 0.8);
+  box-shadow: 0 0 12px rgba(255, 209, 102, 0.25);
+}
+.bc-slot.bc-pop { animation: bcPop 0.22s ease; }
+@keyframes bcPop {
+  0% { transform: scale(0.7); }
+  70% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+/* ---- tastatura ---- */
+.bc-keypad {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  max-width: 340px;
+  margin: 0 auto;
+}
+.bc-key {
+  position: relative;
+  height: 48px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 1.3rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.1s ease, background 0.2s ease;
+}
+.bc-key:active:not(:disabled) { transform: scale(0.9); background: rgba(255, 255, 255, 0.28); }
+.bc-key:disabled { opacity: 0.25; cursor: default; }
+/* notițele din carnețel se văd și pe tastatură */
+.bc-key.bc-ex { color: rgba(255, 255, 255, 0.45); text-decoration: line-through; }
+.bc-key.bc-ok { border-color: #7dffb0; box-shadow: inset 0 0 0 1px #7dffb0; }
+
+.bc-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  max-width: 340px;
+  height: 52px;
+  margin: 12px auto 0;
+}
+.bc-del,
+.bc-go {
+  height: 46px;
+  border: none;
+  border-radius: 16px;
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.85);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.bc-del.bc-arata,
+.bc-go.bc-arata { opacity: 1; transform: scale(1); pointer-events: auto; }
+.bc-del {
+  width: 56px;
+  font-size: 1.2rem;
+  background: rgba(255, 255, 255, 0.16);
+}
+.bc-go {
+  flex: 1;
+  padding: 0 16px;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  background: linear-gradient(45deg, #ff4d6d, #ffb703);
+  box-shadow: 0 8px 20px rgba(255, 77, 109, 0.3);
+}
+.bc-go.bc-arata { animation: bcPop 0.25s ease; }
+
+/* ---- carnețelul ---- */
+.bc-notes {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+  max-width: 340px;
+  margin: 14px auto 0;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.12);
+}
+.bc-note {
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.bc-note.bc-ex { color: rgba(255, 255, 255, 0.3); text-decoration: line-through; }
+.bc-note.bc-ok { color: #12361f; background: #7dffb0; }
+
+/* ---- istoricul ---- */
+.bc-history {
+  list-style: none;
+  padding: 0;
+  margin: 14px auto 0;
+  max-width: 340px;
+}
+.bc-move {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.09);
+}
+.bc-move:first-child { background: rgba(255, 255, 255, 0.16); }
+.bc-move-win { box-shadow: 0 0 0 1px #7dffb0, 0 0 16px rgba(125, 255, 176, 0.3); }
+.bc-nr {
+  width: 18px;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.5);
+  text-align: right;
+}
+.bc-digits { display: flex; gap: 5px; flex: 1; }
+.bc-d {
+  width: 30px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #fff;
+}
+.bc-flip {
+  animation: bcFlip 0.42s ease both;
+  backface-visibility: hidden;
+}
+@keyframes bcFlip {
+  0% { transform: perspective(300px) rotateX(-90deg); opacity: 0; }
+  60% { transform: perspective(300px) rotateX(12deg); opacity: 1; }
+  100% { transform: perspective(300px) rotateX(0); opacity: 1; }
+}
+
+/* punctele: plin = pe locul bun, inel = alt loc */
+.bc-dots { display: inline-flex; gap: 5px; }
+.bc-dot {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.bc-dot.bc-bull { background: #7dffb0; box-shadow: 0 0 8px rgba(125, 255, 176, 0.6); }
+.bc-dot.bc-cow { border: 2.5px solid #ffd166; }
+.bc-dot.bc-none { background: rgba(255, 255, 255, 0.14); }
+.bc-dots-mici { gap: 3px; }
+.bc-dots-mici .bc-dot { width: 9px; height: 9px; }
+.bc-dots-mici .bc-dot.bc-cow { border-width: 2px; }
+.bc-dot.bc-aprinde { animation: bcAprinde 0.35s ease both; }
+@keyframes bcAprinde {
+  0% { transform: scale(0); opacity: 0; }
+  70% { transform: scale(1.35); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* scorul: 🐂 2  🐄 1 */
+.bc-scor { display: inline-flex; gap: 6px; }
+.bc-s {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px 3px 6px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+}
+.bc-s-icon { font-size: 1.05rem; line-height: 1; }
+.bc-s-bull { background: rgba(125, 255, 176, 0.28); box-shadow: inset 0 0 0 1px rgba(125, 255, 176, 0.7); }
+.bc-s-cow { background: rgba(255, 209, 102, 0.26); box-shadow: inset 0 0 0 1px rgba(255, 209, 102, 0.7); }
+.bc-s-zero { background: rgba(255, 255, 255, 0.07); box-shadow: none; opacity: 0.5; }
+.bc-scor-mic { gap: 4px; }
+.bc-scor-mic .bc-s { padding: 1px 6px 1px 4px; font-size: 0.78rem; }
+.bc-scor-mic .bc-s-icon { font-size: 0.8rem; }
+.bc-s.bc-aprinde { animation: bcAprinde 0.35s ease both; }
+
+/* ---- finalul ---- */
+.bc-over {
+  position: relative;
+  overflow: hidden;
+  padding: 10px 4px 4px;
+}
+.bc-over.bc-intra { animation: bcIn 0.35s ease; }
+.bc-over-title {
+  margin: 6px 0 4px;
+  font-family: 'Dancing Script', cursive;
+  font-size: 2.3rem;
+  color: #fff;
+  text-shadow: 0 0 12px rgba(0, 0, 0, 0.2);
+}
+.bc-over-win .bc-over-title { animation: winnerFloat 3s ease-in-out infinite; }
+.bc-over-text { margin: 10px 0; font-size: 1rem; color: #fff; }
+.bc-reveal {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 16px 0 6px;
+}
+.bc-reveal-col {
+  flex: 1;
+  max-width: 170px;
+  padding: 12px 8px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.bc-reveal-col.bc-castigator {
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.7), 0 0 18px rgba(255, 209, 102, 0.25);
+}
+.bc-reveal-col.bc-castigator .bc-reveal-name::after { content: ' 👑'; }
+.bc-reveal-name { font-weight: 700; font-size: 0.95rem; color: #fff; }
+.bc-reveal-digits { display: flex; justify-content: center; gap: 4px; margin: 10px 0 8px; }
+.bc-reveal-digits .bc-d { width: 28px; height: 34px; font-size: 1.1rem; }
+.bc-reveal-tries { font-size: 0.8rem; color: rgba(255, 255, 255, 0.75); }
+.bc-rematch-status { min-height: 1.2em; margin: 10px 0 0; font-size: 0.88rem; color: rgba(255, 255, 255, 0.9); }
+.bc-over-buttons { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+.bc-btn {
+  min-width: 120px;
+  white-space: nowrap;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bc-btn-main {
+  background: linear-gradient(45deg, #ff4d6d, #ffb703);
+  box-shadow: 0 8px 20px rgba(255, 77, 109, 0.3);
+}
+.bc-btn:disabled { opacity: 0.55; cursor: default; }
+
+/* confetti: cad pe toată înălțimea finalului */
+.bc-over .confetti-piece {
+  top: -16px;
+  z-index: 2;
+  animation-name: bcConfetti;
+}
+@keyframes bcConfetti {
+  from { top: -16px; transform: rotate(0deg); }
+  to { top: 105%; transform: rotate(540deg); }
+}
+
+/* ---- mesaj scurt (erori) ---- */
+.bc-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 50;
+  max-width: 86vw;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(30, 12, 45, 0.92);
+  color: #fff;
+  font-size: 0.9rem;
+  transform: translateX(-50%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+.bc-toast.bc-toast-in { animation: bcToast 0.25s ease; }
+@keyframes bcToast {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@keyframes bcIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 380px) {
+  .bc-card { padding: 20px 12px 16px; }
+  .bc-slot { width: 50px; height: 58px; font-size: 1.6rem; }
+  .bc-key { height: 44px; }
+  .bc-d { width: 27px; height: 31px; font-size: 0.95rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-pill.bc-pill-eu, .bc-over-win .bc-over-title { animation: none; }
+}

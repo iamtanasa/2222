@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://nzkihyaifxkfccwgiilp.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tabinet - Joc</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="tabinet.css?v=2" />
+</head>
+<body class="page-entry tb-pagina" data-page="tabinet-game">
+  <div class="bulls-container">
+    <div class="back-button" id="tb-back-top">&larr; Înapoi</div>
+
+    <div class="bulls-icon">🎴</div>
+    <h1>Tabinet</h1>
+
+    <div class="tb-scor">
+      <div class="tb-scor-parte">
+        <span class="tb-scor-nume" id="tb-scor-eu-nume">Tu</span>
+        <span class="tb-scor-nr" id="tb-scor-eu">0</span>
+        <div class="tb-bara"><i id="tb-bara-eu"></i></div>
+      </div>
+      <div class="tb-scor-mijloc">
+        <span class="tb-runda" id="tb-runda">Până la 101</span>
+        <button type="button" class="tb-reguli-btn" id="tb-reguli-btn" data-sunet="deschide">📖 Reguli</button>
+      </div>
+      <div class="tb-scor-parte tb-dreapta">
+        <span class="tb-scor-nume" id="tb-scor-el-nume">…</span>
+        <span class="tb-scor-nr" id="tb-scor-el">0</span>
+        <div class="tb-bara"><i id="tb-bara-el"></i></div>
+      </div>
+    </div>
+    <p class="tb-status" id="tb-status"></p>
+
+    <div class="glass-card bulls-card masa-joc masa-ie tb-masa">
+      <main class="game-main tb-layout">
+        <section class="tb-el">
+          <div class="player-label tb-rand-nume">
+            <span id="tb-el-nume">…</span>
+            <span class="tb-info" id="tb-el-info"></span>
+          </div>
+          <div class="tb-mana-el" id="tb-mana-el"></div>
+        </section>
+
+        <section class="tb-centru">
+          <div class="tb-centru-sus">
+            <span class="tb-pill" id="tb-pill">Conectare…</span>
+            <span class="tb-pachet" id="tb-pachet" hidden></span>
+          </div>
+          <div class="tb-jos" id="tb-jos"></div>
+        </section>
+
+        <section class="tb-eu">
+          <button type="button" class="tb-joaca" id="tb-joaca" disabled data-sunet="">Pune jos</button>
+          <div class="tb-mana" id="tb-mana"></div>
+          <div class="player-label tb-rand-nume">
+            <span id="tb-eu-nume">Tu</span>
+            <span class="tb-info" id="tb-eu-info"></span>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="tb-foaie-fundal tb-rezultat" id="tb-rezultat" hidden>
+    <div class="tb-foaie" role="dialog" aria-modal="true">
+      <h2 class="tb-rez-titlu" id="tb-rez-titlu"></h2>
+      <table class="tb-rez-tabel" id="tb-rez-tabel">
+        <thead>
+          <tr><th></th><th id="tb-rez-eu">Tu</th><th id="tb-rez-el"></th></tr>
+        </thead>
+        <tbody id="tb-rez-corp"></tbody>
+        <tfoot>
+          <tr><td>Runda aceasta</td><td id="tb-rez-runda-eu"></td><td id="tb-rez-runda-el"></td></tr>
+          <tr><td>Scor total</td><td id="tb-rez-total-eu"></td><td id="tb-rez-total-el"></td></tr>
+        </tfoot>
+      </table>
+      <p class="tb-rez-stare" id="tb-rez-stare"></p>
+      <div class="tb-rez-btns">
+        <button type="button" class="tb-btn" id="tb-continua" data-sunet="deschide">Runda următoare</button>
+      </div>
+      <div class="tb-rez-btns" id="tb-final-btns" hidden>
+        <button type="button" class="tb-btn" id="tb-play-again" data-sunet="deschide">Joacă din nou</button>
+        <button type="button" class="tb-btn tb-btn-2" id="tabinet-home-overlay" data-sunet="inapoi">Acasă</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../script.js?v=15"></script>
+  <script src="sunete.js?v=7"></script>
+  <script src="card-fx.js?v=2"></script>
+  <script src="masa.js?v=2"></script>
+  <script src="tabinet.js?v=3"></script>
+</body>
+</html>

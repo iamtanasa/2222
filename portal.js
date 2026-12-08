@@ -42,6 +42,7 @@ function setupValentineSection() {
 
     yesBtn.addEventListener('click', function () {
         // afisam gif-ul, ascundem butoanele si aratam mesajul de dragoste
+        if (typeof sunetSite === 'function') sunetSite('inima');
         gifWrapper.style.display = 'block';
         const buttonsContainer = yesBtn.parentElement;
         if (buttonsContainer) {
@@ -67,6 +68,7 @@ function setupValentineSection() {
         noBtn.addEventListener(eventName, function (e) {
             e.preventDefault();
             e.stopPropagation();
+            if (typeof sunetSite === 'function') sunetSite('sari');
             moveNoButton();
         });
     });
@@ -81,6 +83,7 @@ function setupDragobeteSection() {
     if (!yesBtn || !noBtn || !gifWrapper) return;
 
     yesBtn.addEventListener('click', function () {
+        if (typeof sunetSite === 'function') sunetSite('inima');
         gifWrapper.style.display = 'block';
         const buttonsContainer = yesBtn.parentElement;
         if (buttonsContainer) {
@@ -104,6 +107,7 @@ function setupDragobeteSection() {
         noBtn.addEventListener(eventName, function (e) {
             e.preventDefault();
             e.stopPropagation();
+            if (typeof sunetSite === 'function') sunetSite('sari');
             moveNoButton();
         });
     });
@@ -150,6 +154,7 @@ function setupMoodSection() {
         const index = Math.floor(Math.random() * messages.length);
         messageEl.textContent = messages[index];
         showRandomGif();
+        if (typeof sunetSite === 'function') sunetSite('inima');
     };
 
     const animateTo100 = () => {
@@ -181,6 +186,7 @@ function setupMoodSection() {
             const step = Math.max(1, Math.round(remaining / 10));
             slider.value = current + step;
             updateLabel();
+            if (typeof sunetSite === 'function') sunetSite('tic');
         }, 80);
     };
 
@@ -242,7 +248,7 @@ async function setupMesajAndreiSection() {
                 document.getElementById('scheduled-msg-image').appendChild(img);
             }
             schedSection.style.display = 'block';
-            if (data.effect) playEffect(data.effect);
+            if (data.effect) { playEffect(data.effect); if (typeof sunetSite === 'function') sunetSite(data.effect === 'hearts' ? 'inima' : 'magie'); }
             return true;
         }
     } catch (e) { /* silent */ }

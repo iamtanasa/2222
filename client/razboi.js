@@ -103,7 +103,7 @@ function razboiSend(msg) {
   if (!razboiSocket || razboiSocket.readyState !== WebSocket.OPEN) {
     const statusEl =
       document.getElementById('razboi-status-text') || document.getElementById('razboi-lobby-status');
-    if (statusEl) statusEl.textContent = 'Nu esti conectat la server.';
+    if (statusEl) statusEl.textContent = 'Nu ești conectat la server.';
     return;
   }
   razboiSocket.send(JSON.stringify(msg));
@@ -111,6 +111,12 @@ function razboiSend(msg) {
 
 function handleRazboiServerMessage(message) {
   const page = document.body.dataset.page;
+
+  // celălalt a schimbat masa (sau confirmarea schimbării noastre)
+  if (message.type === 'masa') {
+    if (window.Masa) Masa.aplica(message.masa);
+    return;
+  }
 
   if (message.type === 'razboi_room_created') {
     if (page === 'razboi-lobby' && razboiPendingCreateName) {
@@ -322,6 +328,7 @@ function razboiCollect(winner) {
 }
 
 function initRazboiGame() {
+  if (window.Masa) Masa.conecteaza(razboiSend);
   const params = new URLSearchParams(window.location.search);
   razboiRoomCode = (params.get('room') || '').toUpperCase();
   razboiPlayerName = params.get('player') || 'Anonim';
@@ -381,6 +388,7 @@ function initRazboiGame() {
 
 function applyRazboiState(state) {
   if (!state) return;
+  if (window.Masa) Masa.dinStare(state.masa);
 
   razboiLastState = state;
 
@@ -391,18 +399,21 @@ function applyRazboiState(state) {
   const youLastEl = document.getElementById('razboi-you-last');
   const oppCountEl = document.getElementById('razboi-opponent-count');
   const youCountEl = document.getElementById('razboi-you-count');
-  const messageEl = document.getElementById('razboi-message');
-  const battleSizeEl = document.getElementById('razboi-battle-size');
   const overSection = document.getElementById('razboi-over-section');
   const overRoom = document.getElementById('razboi-over-room');
 
-  if (oppNameEl) oppNameEl.textContent = state.opponentName || 'Asteptam adversarul';
+  if (oppNameEl) oppNameEl.textContent = state.opponentName || '…';
   if (youNameEl && state.youName) youNameEl.textContent = state.youName;
 
   if (statusEl) {
-    if (state.status === 'waiting') statusEl.textContent = 'Așteptăm să intre și celălalt în joc 💌';
-    else if (state.status === 'active') statusEl.textContent = '';
-    else if (state.status === 'finished') statusEl.textContent = 'Joc terminat.';
+    if (state.status === 'waiting') {
+      statusEl.textContent = state.opponentLeftName
+        ? `I-am trimis o invitație lui ${state.opponentLeftName}. Așteptăm să intre 💌`
+        : 'Așteptăm să intre și celălalt în joc 💌';
+    } else {
+      // în joc și la final, textul de sus rămâne gol (totul se vede pe masă)
+      statusEl.textContent = '';
+    }
   }
 
   const oppDeckEl = document.getElementById('razboi-opponent-deck');
@@ -492,8 +503,7 @@ function applyRazboiState(state) {
 
   if (oppCountEl) oppCountEl.textContent = String(state.opponentDeckCount || 0);
   if (youCountEl) youCountEl.textContent = String(state.yourDeckCount || 0);
-  if (messageEl) messageEl.textContent = state.message || '';
-  if (battleSizeEl) battleSizeEl.textContent = String(state.battleSize || 0);
+  razboiPastila(state, false);
 
   // controlam cand mai putem apasa si cand se ascund ultimele carti
   if (razboiCooldownTimer) {
@@ -526,6 +536,7 @@ function applyRazboiState(state) {
           const pending = razboiPendingCollect;
           razboiPendingCollect = null;
           razboiCollect(pending ? pending.winner : null);
+          razboiPastila(razboiLastState, true);
         }, 2000);
       } else {
         // doar o singura carte intoarsa in runda normala
@@ -538,6 +549,16 @@ function applyRazboiState(state) {
 
   if (overSection && state.status !== 'finished') {
     overSection.style.display = 'none';
+  }
+
+  // celălalt a ieșit: arătăm „Joacă din nou” (îi trimite o invitație) și „Acasă”
+  if (overSection && state.status === 'finished' && state.opponentLeftName) {
+    overSection.style.display = 'block';
+    const overText = document.getElementById('razboi-over-text');
+    if (overText) {
+      razboiTitluFinal(null);
+      overText.textContent = `${state.opponentLeftName} a ieșit din joc`;
+    }
   }
 
   if (overRoom && razboiRoomCode) {
@@ -561,11 +582,7 @@ function handleRazboiGameOver(msg) {
 
   const oppName = msg.opponentName || (razboiLastState && razboiLastState.opponentName) || 'Adversarul';
 
-  if (statusEl) {
-    if (msg.winner === 'you') statusEl.textContent = `${razboiPlayerName} a castigat jocul!`;
-    else if (msg.winner === 'opponent') statusEl.textContent = `${oppName} a castigat jocul. ${razboiPlayerName}, ai pierdut.`;
-    else statusEl.textContent = 'Joc terminat.';
-  }
+  if (statusEl) statusEl.textContent = '';
 
   razboiCanPlay = false;
 
@@ -574,13 +591,95 @@ function handleRazboiGameOver(msg) {
 
   if (overSection && overText) {
     overSection.style.display = 'block';
-    if (msg.winner === 'you') overText.textContent = `${razboiPlayerName} a castigat jocul!`;
-    else if (msg.winner === 'opponent') overText.textContent = `${oppName} a castigat jocul. ${razboiPlayerName}, ai pierdut.`;
-    else overText.textContent = 'Joc terminat.';
+    razboiTitluFinal(msg.winner);
+    if (msg.winner === 'you') overText.textContent = 'Ai strâns toate cărțile 🃏';
+    else if (msg.winner === 'opponent') overText.textContent = `${razboiNume(oppName)} a strâns toate cărțile`;
+    else overText.textContent = '';
     if (overRoom && razboiRoomCode) {
       overRoom.textContent = '';
     }
   }
+}
+
+function razboiNume(n) {
+  if (!n) return '';
+  const l = String(n).toLowerCase();
+  return l.charAt(0).toUpperCase() + l.slice(1);
+}
+// „Georgianei”, „lui Andrei”
+function razboiGenitiv(n) {
+  const nume = razboiNume(n);
+  if (!nume) return 'celuilalt';
+  return /a$/i.test(nume) ? nume.slice(0, -1) + 'ei' : 'lui ' + nume;
+}
+
+// Pastila din mijlocul mesei („Atinge pachetul”, „Runda ta”, „Război!”) și insignele
+// de lângă ea (🃏 cărți în joc, „Mai trage 3”). Se calculează din starea jocului,
+// nu din textul serverului. `stranse` = cărțile rundei tocmai au zburat la câștigător.
+function razboiPastila(state, stranse) {
+  const pill = document.getElementById('razboi-message');
+  const insigne = document.getElementById('razboi-insigne');
+  if (!pill || !state) return;
+  let text = '';
+  let tip = ''; // '' discret · 'eu' (e rândul meu, roșu) · 'razboi' (negru)
+  const opp = razboiGenitiv(state.opponentName);
+  const lista = [];
+
+  if (state.status === 'waiting') {
+    text = 'Așteptăm să intre 💌';
+  } else if (state.status === 'active') {
+    const eu = !!state.lastYouCard;
+    const el = !!state.lastOpponentCard;
+    if (state.inWar) {
+      text = '⚔️ Război!';
+      tip = 'razboi';
+      if (state.requiredPresses > 0) lista.push(['macao-insigna-stai', `Mai trage ${state.requiredPresses}`]);
+    } else if (eu && el && !stranse) {
+      const razboi = /^Razboiul a fost/.test(state.message || '');
+      if (state.roundWinner === 'you') { text = razboi ? 'Ai câștigat războiul 🏆' : 'Runda ta ✨'; tip = 'eu'; }
+      else text = razboi ? `Războiul ${opp}` : `Runda ${opp}`;
+    } else if (eu && !el) {
+      text = `Așteptăm cartea ${opp}`;
+    } else {
+      text = 'Atinge pachetul';
+      tip = 'eu';
+    }
+    if (state.battleSize > 0) {
+      lista.unshift(['macao-insigna-atac', `🃏 ${state.battleSize}`]);
+    }
+  }
+
+  pill.textContent = text;
+  pill.hidden = !text;
+  pill.classList.toggle('razboi-pill-eu', tip === 'eu');
+  pill.classList.toggle('razboi-pill-razboi', tip === 'razboi');
+
+  if (insigne) {
+    const cheie = lista.map((i) => i[1]).join('|');
+    if (insigne.dataset.cheie !== cheie) {
+      insigne.dataset.cheie = cheie;
+      insigne.innerHTML = '';
+      lista.forEach(([cls, t]) => {
+        const b = document.createElement('span');
+        b.className = `macao-insigna ${cls}`;
+        b.textContent = t;
+        insigne.appendChild(b);
+      });
+    }
+    insigne.hidden = !lista.length;
+  }
+}
+
+function razboiTitluFinal(winner) {
+  const sec = document.getElementById('razboi-over-section');
+  if (!sec) return;
+  const titlu = sec.querySelector('.section-title');
+  const icon = sec.querySelector('.win-icon');
+  if (icon) icon.style.display = 'none';
+  if (!titlu) return;
+  if (winner === 'you') titlu.textContent = 'Felicitări 🎉';
+  else if (winner === 'opponent') titlu.textContent = 'Data viitoare 💪';
+  titlu.style.display = winner === 'you' || winner === 'opponent' ? '' : 'none';
 }
 
 window.addEventListener('DOMContentLoaded', () => {

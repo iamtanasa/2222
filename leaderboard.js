@@ -114,6 +114,7 @@ async function resetScores() {
 
   const ok = window.confirm('Sigur vrei să resetezi scorurile? Toate victoriile vor deveni 0.');
   if (!ok) return;
+  if (typeof sunetSite === 'function') sunetSite('sterge');
 
   if (container) {
     container.innerHTML = '<p style="color:white; text-align:center;">Resetez scorurile...</p>';

@@ -100,7 +100,7 @@ function macaoSend(msg) {
   if (!macaoSocket || macaoSocket.readyState !== WebSocket.OPEN) {
     const statusEl =
       document.getElementById('macao-status-text') || document.getElementById('macao-lobby-status');
-    if (statusEl) statusEl.textContent = 'Nu esti conectat la server.';
+    if (statusEl) statusEl.textContent = 'Nu ești conectat la server.';
     return;
   }
   macaoSocket.send(JSON.stringify(msg));
@@ -108,6 +108,12 @@ function macaoSend(msg) {
 
 function handleMacaoServerMessage(message) {
   const page = document.body.dataset.page;
+
+  // celălalt a schimbat masa (sau confirmarea schimbării noastre)
+  if (message.type === 'masa') {
+    if (window.Masa) Masa.aplica(message.masa);
+    return;
+  }
 
   if (message.type === 'macao_room_created') {
     if (page === 'macao-lobby' && macaoPendingCreateName) {
@@ -185,6 +191,7 @@ function initMacaoLobby() {
 // --------------------------------------------------
 
 function initMacaoGame() {
+  if (window.Masa) Masa.conecteaza(macaoSend);
   const params = new URLSearchParams(window.location.search);
   macaoRoomCode = (params.get('room') || '').toUpperCase();
   macaoPlayerName = params.get('player') || 'Anonim';
@@ -695,6 +702,7 @@ function macaoUpdatePairSelectionUI() {
 
 function applyMacaoState(state) {
   if (!state) return;
+  if (window.Masa) Masa.dinStare(state.masa);
 
   const prevState = macaoLastState;
   macaoLastState = state;
@@ -712,41 +720,56 @@ function applyMacaoState(state) {
   const overText = document.getElementById('macao-over-text');
   const overRoom = document.getElementById('macao-over-room');
 
-  if (oppNameEl) oppNameEl.textContent = state.opponentName || 'Asteptam adversarul';
+  if (oppNameEl) oppNameEl.textContent = state.opponentName || '…';
 
   if (state.status === 'waiting') {
-    if (statusEl) statusEl.textContent = 'Așteptăm să intre și celălalt în joc 💌';
-  } else if (state.status === 'active') {
-    if (statusEl) statusEl.textContent = '';
-  } else if (state.status === 'finished') {
-    if (statusEl) statusEl.textContent = 'Joc terminat.';
-  }
-
-  if (turnIndicator) {
-    if (state.status !== 'active') {
-      turnIndicator.textContent = '';
-      turnIndicator.classList.remove('macao-your-turn');
-    } else if (state.yourTurn) {
-      turnIndicator.textContent = 'Este randul tau.';
-      turnIndicator.classList.add('macao-your-turn');
-    } else {
-      turnIndicator.textContent = 'Este randul adversarului.';
-      turnIndicator.classList.remove('macao-your-turn');
+    if (statusEl) {
+      statusEl.textContent = state.opponentLeftName
+        ? `I-am trimis o invitație lui ${state.opponentLeftName}. Așteptăm să intre 💌`
+        : 'Așteptăm să intre și celălalt în joc 💌';
     }
+  } else {
+    // în joc și la final, textul de sus rămâne gol (totul se vede pe masă)
+    if (statusEl) statusEl.textContent = '';
   }
 
+  // pastila de rând: „Rândul tău” / „Rândul Georgianei”
+  if (turnIndicator) {
+    let text = '';
+    if (state.status === 'waiting') text = 'Așteptăm să intre 💌';
+    else if (state.status === 'active') text = state.yourTurn ? 'Rândul tău' : `Rândul ${macaoGenitiv(state.opponentName)}`;
+    turnIndicator.textContent = text;
+    turnIndicator.hidden = !text;
+    turnIndicator.classList.toggle('macao-your-turn', state.status === 'active' && !!state.yourTurn);
+  }
+  // a venit rândul meu: un sunet scurt
+  if (state.status === 'active' && state.yourTurn && prevState && prevState.status === 'active' &&
+      !prevState.yourTurn && window.Sunet) {
+    Sunet.play('tap', 0.35);
+  }
+
+  // insignele: ⚔️ +4 (atac) și ⏭ 2 ture (stai)
   if (attackInfo) {
-    let infoText = '';
+    const insigne = [];
     if (state.attackActive && state.pendingDraw > 0) {
-      infoText = `Atac activ: trebuie trase ${state.pendingDraw} carti.`;
+      insigne.push(['macao-insigna-atac', `⚔️ +${state.pendingDraw}`]);
     }
     if (state.turnsToSkip && state.turnsToSkip > 0) {
       const t = state.turnsToSkip;
-      const turnsLabel = t === 1 ? 'tura' : 'ture';
-      const skipText = `Mai trebuie sa stai ${t} ${turnsLabel}.`;
-      infoText = infoText ? `${infoText} ${skipText}` : skipText;
+      insigne.push(['macao-insigna-stai', `⏭ ${t === 1 ? '1 tură' : `${t} ture`}`]);
     }
-    attackInfo.textContent = infoText;
+    const cheie = insigne.map((i) => i[1]).join('|');
+    if (attackInfo.dataset.cheie !== cheie) {
+      attackInfo.dataset.cheie = cheie;
+      attackInfo.innerHTML = '';
+      insigne.forEach(([cls, text]) => {
+        const el = document.createElement('span');
+        el.className = `macao-insigna ${cls}`;
+        el.textContent = text;
+        attackInfo.appendChild(el);
+      });
+    }
+    attackInfo.hidden = !insigne.length;
   }
 
   // ascundem fereastra de game over cand jocul nu este terminat
@@ -930,7 +953,12 @@ function applyMacaoState(state) {
   // cand primim un state "finished", afisam si fereastra de game over cu info de baza
   if (overSection && overText && state.status === 'finished') {
     overSection.style.display = 'block';
-    // textul final este setat in handleMacaoGameOver; aici nu il mai suprascriem
+    // textul final este setat in handleMacaoGameOver; aici il schimbam doar
+    // cand celalalt a iesit din joc
+    if (state.opponentLeftName) {
+      macaoTitluFinal(null);
+      overText.textContent = `${state.opponentLeftName} a ieșit din joc`;
+    }
     if (overRoom && macaoRoomCode) {
       overRoom.textContent = '';
     }
@@ -954,37 +982,60 @@ function handleMacaoGameOver(msg) {
     }
   }
 
-  const statusEl = document.getElementById('macao-status-text');
-  if (statusEl) {
-    if (msg.winner === 'you') statusEl.textContent = `${macaoPlayerName} a castigat jocul!`;
-    else if (msg.winner === 'opponent') {
-      const oppName = macaoLastState && macaoLastState.opponentName ? macaoLastState.opponentName : 'Adversarul';
-      statusEl.textContent = `${oppName} a castigat jocul. ${macaoPlayerName}, ai pierdut.`;
-    } else {
-      statusEl.textContent = 'Joc terminat.';
-    }
-  }
-
   const drawBtn = document.getElementById('macao-draw-btn');
   if (drawBtn) drawBtn.disabled = true;
 
   const overSection2 = document.getElementById('macao-over-section');
   const overText2 = document.getElementById('macao-over-text');
-  const overRoom2 = document.getElementById('macao-over-room');
   if (overSection2 && overText2) {
     overSection2.style.display = 'block';
-    const oppName = macaoLastState && macaoLastState.opponentName ? macaoLastState.opponentName : 'Adversarul';
+    const st = macaoLastState || {};
+    const oppName = macaoNume(st.opponentName) || 'Celălalt';
+    macaoTitluFinal(msg.winner);
     if (msg.winner === 'you') {
-      overText2.textContent = `${macaoPlayerName} a castigat jocul!`;
+      const n = st.opponentCardCount || 0;
+      overText2.textContent = n ? `${macaoDativ(oppName)} ${macaoCartiRamase(n)}` : '';
     } else if (msg.winner === 'opponent') {
-      overText2.textContent = `${oppName} a castigat jocul. ${macaoPlayerName}, ai pierdut.`;
+      const n = (st.yourHand || []).length;
+      overText2.textContent = n ? `Ț${macaoCartiRamase(n)}` : '';
     } else {
-      overText2.textContent = 'Joc terminat.';
-    }
-    if (overRoom2 && macaoRoomCode) {
-      overRoom2.textContent = '';
+      overText2.textContent = '';
     }
   }
+}
+
+function macaoNume(n) {
+  if (!n) return '';
+  const l = String(n).toLowerCase();
+  return l.charAt(0).toUpperCase() + l.slice(1);
+}
+// „Rândul Georgianei”, „Rândul lui Andrei”
+function macaoGenitiv(n) {
+  const nume = macaoNume(n) || 'celuilalt';
+  if (nume === 'celuilalt') return nume;
+  return /a$/i.test(nume) ? nume.slice(0, -1) + 'ei' : 'lui ' + nume;
+}
+// „Georgianei i-au rămas…”, „Lui Andrei i-au rămas…”
+function macaoDativ(nume) {
+  return /a$/i.test(nume) ? nume.slice(0, -1) + 'ei' : 'Lui ' + nume;
+}
+// „i-a rămas o carte” / „i-au rămas 3 cărți” / „i-au rămas 20 de cărți”
+function macaoCartiRamase(n) {
+  if (n === 1) return 'i-a rămas o carte';
+  const r = n % 100;
+  return `i-au rămas ${n}${r === 0 || r >= 20 ? ' de' : ''} cărți`;
+}
+// titlul ferestrei de final
+function macaoTitluFinal(winner) {
+  const sec = document.getElementById('macao-over-section');
+  if (!sec) return;
+  const titlu = sec.querySelector('.section-title');
+  const icon = sec.querySelector('.win-icon');
+  if (icon) icon.style.display = 'none';
+  if (!titlu) return;
+  if (winner === 'you') titlu.textContent = 'Felicitări 🎉';
+  else if (winner === 'opponent') titlu.textContent = 'Data viitoare 💪';
+  titlu.style.display = winner === 'you' || winner === 'opponent' ? '' : 'none';
 }
 
 function goBackToUniverse() {

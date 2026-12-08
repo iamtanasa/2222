@@ -47,6 +47,7 @@ if (imageInput) {
 // --- Alegere imagine din galerie (Supabase) ---
 
 async function openPuzzleGallery() {
+    if (typeof sunetSite === 'function') sunetSite('galerie');
     const modal = document.getElementById('puzzle-gallery-modal');
     const grid = document.getElementById('puzzle-gallery-grid');
 
@@ -89,7 +90,8 @@ async function openPuzzleGallery() {
     modal.style.display = 'block';
 }
 
-function closePuzzleGallery() {
+function closePuzzleGallery(tacut) {
+    if (tacut !== true) if (typeof sunetSite === 'function') sunetSite('inchide');
     const modal = document.getElementById('puzzle-gallery-modal');
     if (modal) {
         modal.style.display = 'none';
@@ -109,7 +111,8 @@ function selectPuzzleImage(url) {
             info.textContent = '📸 Fotografie aleasă din galerie';
         }
 
-        closePuzzleGallery();
+        if (typeof sunetSite === 'function') sunetSite('poza');
+        closePuzzleGallery(true);
     };
 
     img.onerror = function() {
@@ -306,6 +309,7 @@ function onPieceMouseDown(e) {
     if (!piece) return;
 
     e.preventDefault();
+    if (typeof sunetSite === 'function') sunetSite('carte');
 
     draggedPiece = piece;
     const container = document.getElementById('puzzle-pieces');
@@ -376,6 +380,7 @@ function onPieceTouchStart(e) {
     if (!piece) return;
 
     e.preventDefault();
+    if (typeof sunetSite === 'function') sunetSite('carte');
 
     draggedPiece = piece;
     const container = document.getElementById('puzzle-pieces');
@@ -474,6 +479,7 @@ function checkPieceMatch(piece) {
 
 function attachPiece(piece) {
     piece.connected = true;
+    if (typeof sunetSite === 'function') sunetSite('pune');
     const elem = document.getElementById('piece-' + piece.id);
     
     if (elem) {
@@ -555,6 +561,7 @@ function winGame() {
     const difficultyPoints = { 3: 1, 4: 3, 5: 5 };
     const points = difficultyPoints[gameState.difficulty] || 1;
     if (typeof recordPoints === 'function') recordPoints('puzzle', points);
+    if (typeof sunetSite === 'function') sunetSite('victorie', 0.25);
 
     const timeString = document.getElementById('stat-time').textContent;
 

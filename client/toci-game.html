@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://nzkihyaifxkfccwgiilp.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Toci - Joc</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="tabinet.css?v=2" />
+  <link rel="stylesheet" href="toci.css?v=7" />
+</head>
+<body class="page-entry tb-pagina" data-page="toci-game">
+  <div class="bulls-container">
+    <div class="back-button" id="tc-back-top">&larr; Înapoi</div>
+
+    <div class="bulls-icon">🪜</div>
+    <h1>Toci</h1>
+
+    <div class="tb-scor">
+      <div class="tb-scor-parte">
+        <span class="tb-scor-nume" id="tc-scor-eu-nume">Tu</span>
+        <span class="tb-scor-nr" id="tc-scor-eu">0</span>
+      </div>
+      <div class="tb-scor-mijloc">
+        <span class="tb-runda" id="tc-casa-n">Casa 0/52</span>
+        <button type="button" class="tb-reguli-btn" id="tc-reguli-btn" data-sunet="deschide">📖 Reguli</button>
+      </div>
+      <div class="tb-scor-parte tb-dreapta">
+        <span class="tb-scor-nume" id="tc-scor-el-nume">…</span>
+        <span class="tb-scor-nr" id="tc-scor-el">0</span>
+      </div>
+    </div>
+    <p class="tb-status" id="tc-status"></p>
+
+    <div class="glass-card bulls-card masa-joc masa-ie tb-masa">
+      <main class="game-main tc-layout">
+        <section>
+          <div class="player-label tb-rand-nume">
+            <span id="tc-el-nume">…</span>
+            <span class="tb-info" id="tc-el-info"></span>
+          </div>
+          <div class="tc-rand">
+            <div class="tc-stiva tc-el-stiva">
+              <div class="tc-loc tc-teanc tc-gol" id="tc-teanc-el"></div>
+              <span class="tc-n" id="tc-n-el"></span>
+              <span class="tc-eticheta" id="tc-et-el">Teancul lui</span>
+            </div>
+            <div class="tc-stiva tc-mic">
+              <div class="tc-loc tc-gol" id="tc-ascuns-el"></div>
+              <span class="tc-n" id="tc-na-el"></span>
+            </div>
+          </div>
+        </section>
+
+        <div class="tb-centru-sus">
+          <span class="tb-pill" id="tc-pill">Conectare…</span>
+        </div>
+
+        <div class="tc-casa" id="tc-casa" aria-label="Casa"></div>
+
+        <div class="tc-rand">
+          <div class="tc-stiva tc-pachet-stiva">
+            <div class="tc-loc tc-gol" id="tc-pachet"></div>
+            <span class="tc-eticheta" id="tc-pachet-n">Pachet</span>
+          </div>
+          <div class="tc-stiva">
+            <div class="tc-loc tc-gol" id="tc-trasa"></div>
+            <span class="tc-eticheta" id="tc-et-trasa">Cartea trasă</span>
+          </div>
+        </div>
+
+        <section>
+          <div class="tc-rand">
+            <div class="tc-stiva">
+              <div class="tc-loc tc-teanc tc-gol" id="tc-teanc-eu"></div>
+              <span class="tc-n" id="tc-n-eu"></span>
+              <span class="tc-eticheta">Teancul tău</span>
+            </div>
+            <div class="tc-stiva tc-mic">
+              <div class="tc-loc tc-gol" id="tc-ascuns-eu"></div>
+              <span class="tc-n" id="tc-na-eu"></span>
+            </div>
+          </div>
+          <div class="player-label tb-rand-nume">
+            <span id="tc-eu-nume">Tu</span>
+            <span class="tb-info" id="tc-eu-info"></span>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <button type="button" class="tc-toci" id="tc-toci" hidden data-sunet="">Toci!<span class="tc-toci-timp"></span></button>
+
+  <div class="tb-foaie-fundal" id="tc-final" hidden>
+    <div class="tb-foaie" role="dialog" aria-modal="true" style="text-align:center">
+      <h2 class="tb-rez-titlu" id="tc-final-titlu"></h2>
+      <p class="tc-final-text" id="tc-final-text"></p>
+      <div class="tb-rez-btns">
+        <button type="button" class="tb-btn" id="tc-play-again" data-sunet="deschide">Joacă din nou</button>
+        <button type="button" class="tb-btn tb-btn-2" id="toci-home-overlay" data-sunet="inapoi">Acasă</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../script.js?v=15"></script>
+  <script src="sunete.js?v=7"></script>
+  <script src="card-fx.js?v=2"></script>
+  <script src="masa.js?v=2"></script>
+  <script src="toci.js?v=9"></script>
+</body>
+</html>

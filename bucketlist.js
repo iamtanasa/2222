@@ -92,6 +92,7 @@ async function markBucketItemDone(id) {
   if (typeof _supabase === 'undefined') return;
   const item = bucketItems.find((x) => x.id === id);
   if (!item || item.isDone) return;
+  if (typeof sunetSite === 'function') sunetSite('inima');
 
   const nowIso = new Date().toISOString();
 
@@ -127,6 +128,7 @@ async function deleteBucketItem(id) {
     return;
   }
 
+  if (typeof sunetSite === 'function') sunetSite('sterge');
   bucketItems = bucketItems.filter((x) => x.id !== id);
   renderBucketLists();
 }
@@ -201,6 +203,7 @@ function renderBucketLists() {
     deleteBtn.type = 'button';
     deleteBtn.className = 'bucket-trash';
     deleteBtn.textContent = '🗑️';
+    deleteBtn.dataset.sunet = ''; // sunetul vine după ștergere
     deleteBtn.addEventListener('click', () => deleteBucketItem(item.id));
 
     const heartBtn = document.createElement('button');
@@ -260,6 +263,7 @@ function initBucketList() {
 
       const ok = await addBucketItem(title, notes);
       if (!ok) return;
+      if (typeof sunetSite === 'function') sunetSite('adauga');
 
       titleInput.value = '';
       notesInput.value = '';

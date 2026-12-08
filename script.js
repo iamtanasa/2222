@@ -147,6 +147,7 @@ async function valideazaLogin() {
             }
             container.classList.add('shake-effect');
             setTimeout(() => { container.classList.remove('shake-effect'); }, 400);
+            sunetSite('gresit');
             return;
         }
 
@@ -160,6 +161,7 @@ async function valideazaLogin() {
         }
 
         if (error) error.style.display = 'none';
+        sunetSite('magie');
         container.classList.add('container-exit');
         
         setTimeout(() => {
@@ -461,6 +463,8 @@ function deschidePlic(overlay) {
 
     // Deschiderea propriu-zisă (sigiliul se rupe, clapa se ridică, scrisoarea iese)
     env.classList.add('env-open');
+    sunetSite('magie');
+    sunetSite('inima', 0.35);
     _anivBurstInimi(30);
     setTimeout(() => _anivBurstInimi(24), 450);
 
@@ -660,7 +664,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // Paginile de joc nu au emoji care cad: jocul primește tot procesorul.
 const PAGINI_FARA_ANIMATIE = [
     'game', 'hangman-game', 'macao-game', 'memory-game', 'razboi-game',
-    'triangles-game', 'slots', 'wheel-game', 'pop-balloon'
+    'triangles-game', 'tabinet-game', 'toci-game', 'slots', 'wheel-game', 'pop-balloon'
 ];
 const MAX_ELEMENTE_CAZATOARE = 14;
 let elementeCazatoareActive = 0;
@@ -902,8 +906,12 @@ if (photoInput) {
         photoInput.value = '';
         photoInput.disabled = false;
         if (eticheta) eticheta.textContent = textInitial;
-        if (ultima) showPhoto(ultima);
-        if (erori.length) alert(erori.join('\n'));
+        if (ultima) {
+            sunetSite('adauga');
+            listaPozeChenar = null; // pozele noi intră și ele în chenar
+            showPhoto(ultima);
+        }
+        if (erori.length) { sunetSite('gresit'); alert(erori.join('\n')); }
     };
 }
 
@@ -956,14 +964,20 @@ async function urmatoareaMiniatura() {
     setTimeout(urmatoareaMiniatura, 400);
 }
 
-// Afișează o poză random din Cloud la intrarea pe site
-async function loadRandomPhoto() {
-    const { data, error } = await _supabase.from('Poze').select('url');
-    
-    if (data && data.length > 0) {
-        const randomIndex = Math.floor(Math.random() * data.length);
-        showPhoto(data[randomIndex].url);
+// Afișează o poză random din Cloud (la intrarea pe site și la apăsarea pe poză).
+// Lista de poze se cere o singură dată; la fiecare apăsare alegem alta decât cea de acum.
+let listaPozeChenar = null;
+async function loadRandomPhoto(faraSunet) {
+    if (faraSunet !== true) sunetSite('poza');
+    if (!listaPozeChenar) {
+        const { data } = await _supabase.from('Poze').select('url');
+        if (!data || !data.length) return;
+        listaPozeChenar = data.map((r) => r.url);
     }
+    const img = document.getElementById('random-photo');
+    const acum = img ? img.getAttribute('src') : '';
+    const alte = listaPozeChenar.length > 1 ? listaPozeChenar.filter((u) => u !== acum) : listaPozeChenar;
+    showPhoto(alte[Math.floor(Math.random() * alte.length)]);
 }
 
 function showPhoto(src) {
@@ -992,7 +1006,7 @@ function showPhoto(src) {
 
 // Apelăm poza random la încărcare dacă suntem pe pagina 2222
 if (document.getElementById('random-photo')) {
-    loadRandomPhoto();
+    loadRandomPhoto(true);
 }
 
 // ==========================================
@@ -1009,6 +1023,7 @@ function actualizeazaBlocareScroll() {
 }
 
 async function openGallery() {
+    sunetSite('galerie');
     const modal = document.getElementById('gallery-modal');
     // fereastra apare imediat; pozele vin în ea pe măsură ce se încarcă
     modal.style.display = 'block';
@@ -1018,6 +1033,7 @@ async function openGallery() {
 }
 
 function closeGallery() {
+    sunetSite('inchide');
     document.getElementById('gallery-modal').style.display = 'none';
     actualizeazaBlocareScroll();
 }
@@ -1164,8 +1180,10 @@ async function deletePhoto(id, url) {
                 .eq('id', id);
 
             if (!dbError) {
+                sunetSite('sterge');
+                listaPozeChenar = null;
                 renderGallery();
-                loadRandomPhoto(); 
+                loadRandomPhoto(true);
             } else {
                 alert("Eroare la ștergerea din baza de date: " + dbError.message);
             }
@@ -1217,6 +1235,7 @@ function arataInViewer(url) {
 }
 
 function openFullscreen(index) {
+    sunetSite('foaie');
     currentPhotoIndex = index;
     if (allPhotosData.length > 0) {
         arataInViewer(allPhotosData[index].url);
@@ -1227,6 +1246,7 @@ function openFullscreen(index) {
 }
 
 function closeFullscreen() {
+    sunetSite('inchide');
     document.getElementById('fullscreen-modal').style.display = 'none';
     actualizeazaBlocareScroll();
     const meta = document.querySelector('.fullscreen-meta');
@@ -1235,7 +1255,7 @@ function closeFullscreen() {
 
 function changeFullscreenPhoto(direction) {
     if (allPhotosData.length === 0) return;
-    
+    sunetSite('foaie');
     currentPhotoIndex += direction;
 
     if (currentPhotoIndex >= allPhotosData.length) currentPhotoIndex = 0;
@@ -1377,6 +1397,7 @@ async function savePhotoDate() {
         updateFullscreenMeta();
     }
 
+    sunetSite('bifa');
     alert('Data pozei a fost salvată. 💾');
 }
 // ==========================================
@@ -1394,21 +1415,46 @@ async function savePhotoDate() {
         'macao-game.html': 'macao-lobby.html',
         'razboi-game.html': 'razboi-lobby.html',
         'triangles-game.html': 'triangles-lobby.html',
+        'tabinet-game.html': 'tabinet-lobby.html',
+        'toci-game.html': 'toci-lobby.html',
     };
     const pagina = window.location.pathname.split('/').pop();
     const joc = (new URLSearchParams(window.location.search).get('room') || '').toUpperCase();
     if (!joc || !LOBBY[pagina] || typeof WebSocket === 'undefined') return;
     const CHEIE = 'jocuri-parasite';
     const citeste = () => { try { return JSON.parse(sessionStorage.getItem(CHEIE) || '[]'); } catch (_) { return []; } };
+    const trimite = WebSocket.prototype.send;
+
+    // Ieșirea din joc. Butoanele „Acasă” / „Înapoi” îl scot pe jucător pe loc, ca
+    // celălalt să afle imediat. Dacă doar se pierde internetul, se blochează
+    // ecranul sau ieși puțin din aplicație, NU anunțăm nimic: serverul te așteaptă
+    // să revii și jocul continuă de unde a rămas.
+    let socketJoc = null;
+    function anuntaIesirea(soft) {
+        const s = socketJoc;
+        if (!s || s.readyState !== WebSocket.OPEN) return;
+        try { trimite.call(s, JSON.stringify({ type: 'leave_game', soft: !!soft })); } catch (_) {}
+    }
+    const BUTOANE_IESIRE = '.back-button, #home-btn, #hangman-home, #memory-home, #macao-home-overlay, #razboi-home-overlay, #triangles-home-overlay, #tabinet-home-overlay, #toci-home-overlay';
+    document.addEventListener('click', (e) => {
+        const t = e.target && e.target.closest ? e.target.closest(BUTOANE_IESIRE) : null;
+        if (t) anuntaIesirea(false);
+    }, true);
+
     window.addEventListener('pagehide', () => {
+        // Pagina jocului se închide (refresh sau „înapoi” al telefonului): serverul
+        // așteaptă mai puțin (un refresh revine în câteva secunde). Când doar ieși
+        // din aplicație sau se blochează ecranul, pagina nu se închide, deci rămâne
+        // așteptarea lungă de la server.
+        anuntaIesirea(true);
         try {
             const lista = citeste().filter((c) => c !== joc);
             lista.push(joc);
             sessionStorage.setItem(CHEIE, JSON.stringify(lista.slice(-30)));
         } catch (_) {}
     });
-    const trimite = WebSocket.prototype.send;
     WebSocket.prototype.send = function (data) {
+        if (typeof data === 'string' && /"type":"[a-z_]*join_room"/.test(data)) socketJoc = this;
         if (typeof data === 'string' && data.indexOf('join_room') !== -1 && citeste().indexOf(joc) !== -1) {
             try {
                 const m = JSON.parse(data);
@@ -1437,7 +1483,7 @@ async function savePhotoDate() {
 // browserul permite) și ascunde titlul/iconița, ca jocul să ocupe tot ecranul.
 // Pe iPhone, unde Safari nu dă ecran complet paginilor, rămâne doar modul „ecran mare”.
 (function () {
-    const JOCURI = ['game.html', 'hangman-game.html', 'memory-game.html', 'macao-game.html', 'razboi-game.html', 'triangles-game.html'];
+    const JOCURI = ['game.html', 'hangman-game.html', 'memory-game.html', 'macao-game.html', 'razboi-game.html', 'triangles-game.html', 'tabinet-game.html', 'toci-game.html'];
     const pagina = window.location.pathname.split('/').pop();
     if (JOCURI.indexOf(pagina) === -1) return;
     const root = document.documentElement;
@@ -1512,8 +1558,10 @@ async function savePhotoDate() {
         macao: { nume: 'Macao', emoji: '🃏', pagina: 'macao-game.html', lobby: 'macao-lobby.html' },
         razboi: { nume: 'Război', emoji: '⚔️', pagina: 'razboi-game.html', lobby: 'razboi-lobby.html' },
         triangles: { nume: 'Triunghiuri', emoji: '🔺', pagina: 'triangles-game.html', lobby: 'triangles-lobby.html' },
+        tabinet: { nume: 'Tabinet', emoji: '🎴', pagina: 'tabinet-game.html', lobby: 'tabinet-lobby.html' },
+        toci: { nume: 'Toci', emoji: '🪜', pagina: 'toci-game.html', lobby: 'toci-lobby.html' },
     };
-    const MODURI = { easy: 'Ușor', medium: 'Mediu', hard: 'Greu' };
+    const MODURI = { easy: 'Ușor', medium: 'Mediu', hard: 'Greu', rapid: 'Rapid · 31', mediu: 'Mediu · 61', clasic: 'Clasic · 101' };
     const CHEIE_REFUZATE = 'invitatii-refuzate';
 
     if (typeof WebSocket === 'undefined') return;
@@ -1575,6 +1623,7 @@ async function savePhotoDate() {
 
         popup = document.createElement('div');
         popup.className = 'invite-overlay';
+        sunetSite('notificare');
         popup.innerHTML = `
             <div class="invite-card" role="dialog" aria-live="assertive">
                 <div class="invite-emoji">${joc.emoji}</div>
@@ -1674,3 +1723,44 @@ window.addEventListener('load', () => {
         if (input && !input.value.trim()) sec.classList.add('lobby-name-needed');
     });
 });
+
+// ==========================================
+// SUNETE PE TOT SITE-UL
+// ==========================================
+// Sunetele sunt generate pe loc (client/sunete.js, aceleași ca în jocuri), deci nu
+// se descarcă fișiere audio. Orice buton, card sau „Înapoi” are un sunet discret;
+// acțiunile importante (poza schimbată, balon spart, monede…) își cer sunetul lor
+// prin sunetSite('nume'), iar atunci sunetul general de buton nu se mai aude peste.
+// Butonul 🔊/🔇 din colț le oprește pe toate (alegerea se ține minte).
+function sunetSite(nume, dupa) {
+    if (window.Sunet) window.Sunet.play(nume, dupa);
+}
+
+(function () {
+    const inClient = window.location.pathname.indexOf('/client/') !== -1;
+    if (!document.querySelector('script[src*="sunete.js"]')) {
+        const sc = document.createElement('script');
+        sc.src = (inClient ? '' : 'client/') + 'sunete.js?v=7';
+        document.head.appendChild(sc);
+    }
+    // jocurile cu sunete proprii își aleg singure sunetele
+    if (/(hangman|memory|macao|razboi|triangles|tabinet|toci)-game\.html$/.test(window.location.pathname)) return;
+
+    const CE_SUNA = '[data-sunet], button, .portal-card, .back-button, a[href], label[for], [onclick], select, input[type="checkbox"], input[type="radio"]';
+
+    // Ascultăm după ce pagina și-a tratat apăsarea: dacă acțiunea și-a cerut deja
+    // sunetul ei (ex. „monede”), nu mai adăugăm și sunetul general.
+    document.addEventListener('click', (e) => {
+        if (!window.Sunet || !e.target || !e.target.closest) return;
+        const el = e.target.closest(CE_SUNA);
+        if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+        if (Date.now() - window.Sunet.ultim() < 120) return;
+        let nume = el.dataset && el.dataset.sunet !== undefined ? el.dataset.sunet : null;
+        if (nume === null) {
+            if (el.classList.contains('portal-card')) nume = el.hasAttribute('onclick') ? 'deschide' : 'apasa';
+            else if (el.classList.contains('back-button')) nume = 'inapoi';
+            else nume = 'apasa';
+        }
+        if (nume) window.Sunet.play(nume);
+    });
+})();

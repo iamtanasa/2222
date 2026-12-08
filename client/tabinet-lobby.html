@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://nzkihyaifxkfccwgiilp.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tabinet - Lobby</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="tabinet.css?v=2" />
+</head>
+<body class="page-entry tb-pagina" data-page="tabinet-lobby">
+  <div class="bulls-container">
+    <div class="back-button" onclick="window.location.href='../2222.html'">&larr; Înapoi</div>
+
+    <div class="bulls-icon">🎴</div>
+    <h1>Tabinet</h1>
+
+    <div class="glass-card bulls-card">
+      <div class="section lobby-name-section">
+        <h2 class="section-title">Cine joacă?</h2>
+        <input id="tb-player-name" type="text" maxlength="20" placeholder="Numele tău" />
+      </div>
+
+      <div class="section">
+        <h2 class="section-title">Cât jucăm?</h2>
+        <div class="tb-moduri" id="tb-moduri" role="radiogroup">
+          <button type="button" class="tb-mod" data-mod="rapid" role="radio" data-sunet="tasta"><span class="tb-mod-ico">⚡</span><b>Rapid</b><span>31 puncte</span><small>~10 min</small></button>
+          <button type="button" class="tb-mod" data-mod="mediu" role="radio" data-sunet="tasta"><span class="tb-mod-ico">⏱️</span><b>Mediu</b><span>61 puncte</span><small>~20 min</small></button>
+          <button type="button" class="tb-mod" data-mod="clasic" role="radio" data-sunet="tasta"><span class="tb-mod-ico">🏆</span><b>Clasic</b><span>101 puncte</span><small>~40 min</small></button>
+        </div>
+      </div>
+
+      <div class="section">
+        <button id="tb-create" class="btn-primary">Începe jocul</button>
+        <p class="tb-status" id="tb-lobby-status"></p>
+      </div>
+
+      <div class="tb-lobby-reguli">
+        <button type="button" class="tb-reguli-btn" id="tb-reguli-lobby" data-sunet="deschide">📖 Cum se joacă</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../script.js?v=15"></script>
+  <script src="sunete.js?v=7"></script>
+  <script src="card-fx.js?v=2"></script>
+  <script src="tabinet.js?v=3"></script>
+</body>
+</html>

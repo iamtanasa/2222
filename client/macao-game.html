@@ -10,8 +10,8 @@
   <title>Macao - Joc</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../style.css?v=14" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="../style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=20" />
 </head>
 <body class="page-entry" data-page="macao-game">
   <div class="bulls-container">
@@ -21,7 +21,7 @@
     <h1>Macao</h1>
     <p class="subtitle" id="macao-status-text"></p>
 
-    <div class="glass-card bulls-card masa-joc">
+    <div class="glass-card bulls-card masa-joc masa-ie">
       <main class="game-main macao-layout">
       <section class="macao-opponent">
         <div class="player-label">
@@ -47,8 +47,8 @@
           </div>
         </div>
         <div class="macao-info-row">
-          <span id="macao-turn-indicator">Așteptăm jucători...</span>
-          <span id="macao-attack-info"></span>
+          <span id="macao-turn-indicator" class="macao-pill">Așteptăm să intre 💌</span>
+          <span id="macao-attack-info" class="macao-insigne" hidden></span>
         </div>
         <div id="macao-suit-picker" class="macao-suit-picker" style="display: none;">
           <button type="button" class="macao-suit-btn" data-suit="diamond" title="Romb">♦</button>
@@ -61,7 +61,7 @@
           <button id="macao-pairs-btn" class="btn-secondary macao-pairs-btn" style="display: none;">Aruncă perechi</button>
         </div>
         <div id="macao-pair-confirm-wrap" class="macao-pair-confirm-wrap" style="display: none;">
-          <span class="macao-pair-hint">Selectează cărțile de același fel (2, 3 sau 4). Prima = galben, ultima = roșu.</span>
+          <span class="macao-pair-hint">Alege perechi</span>
           <div class="macao-pair-btns">
             <button type="button" id="macao-pair-confirm" class="btn-primary">Pune în talon</button>
             <button type="button" id="macao-pair-cancel" class="btn-secondary">Anulează</button>
@@ -86,7 +86,7 @@
     <div id="macao-over-section" class="section" style="display: none; text-align: center; margin-top: 16px;">
       <div class="win-card">
         <div class="win-icon">🎉</div>
-        <h2 class="section-title" style="text-align: center;">Joc terminat</h2>
+        <h2 class="section-title macao-over-title" style="text-align: center;">Joc terminat</h2>
         <p id="macao-over-text" class="turn-info"></p>
         <div class="win-buttons">
           <button id="macao-play-again-overlay" class="btn-secondary">Joacă din nou</button>
@@ -96,9 +96,10 @@
     </div>
   </div>
 
-  <script src="../script.js?v=12"></script>
-  <script src="sunete.js?v=2"></script>
+  <script src="../script.js?v=15"></script>
+  <script src="sunete.js?v=7"></script>
   <script src="card-fx.js?v=2"></script>
-  <script src="macao.js?v=2"></script>
+  <script src="masa.js?v=2"></script>
+  <script src="macao.js?v=5"></script>
 </body>
 </html>
