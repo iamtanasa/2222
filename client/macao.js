@@ -12,7 +12,9 @@ let _macaoPingInterval = null;
 
 function macaoWsUrl() {
   const host = window.location.hostname;
-  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  // Local (calculator sau telefon în aceeași rețea Wi-Fi): serverul pornit pe calculator
+  const isLocal = host === 'localhost' || host === '127.0.0.1' ||
+    /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
   if (!isLocal) {
     return 'wss://two222-h9x4.onrender.com';
   }
@@ -122,11 +124,16 @@ function handleMacaoServerMessage(message) {
       case 'macao_state':
         applyMacaoState(message.state);
         break;
-      case 'macao_error':
-        alert(message.message);
+      case 'macao_error': {
+        macaoShowToast(message.message);
         const statusEl = document.getElementById('macao-status-text');
         if (statusEl) statusEl.textContent = message.message || '';
+        // mutarea a fost refuzată: cartea apăsată revine la normal
+        document.querySelectorAll('#macao-player-hand .macao-card-pending')
+          .forEach((el) => el.classList.remove('macao-card-pending'));
+        if (!macaoPairMode) macaoUpdatePairSelectionUI();
         break;
+      }
       case 'macao_game_over':
         handleMacaoGameOver(message);
         break;
@@ -149,8 +156,6 @@ function handleMacaoServerMessage(message) {
 function initMacaoLobby() {
   const nameInput = document.getElementById('macao-player-name');
   const createBtn = document.getElementById('macao-create-room');
-  const joinBtn = document.getElementById('macao-join-room');
-  const roomInput = document.getElementById('macao-room-code');
 
   const user = typeof getLoggedInUser === 'function' ? getLoggedInUser() : null;
   if (user && nameInput) {
@@ -170,24 +175,8 @@ function initMacaoLobby() {
       await macaoConnectWebSocket();
       macaoSend({ type: 'macao_create_room' });
       const lobbyStatus = document.getElementById('macao-lobby-status');
-      if (lobbyStatus) lobbyStatus.textContent = 'Se genereaza camera...';
+      if (lobbyStatus) lobbyStatus.textContent = 'Pornim jocul...';
     } catch (_) {}
-  });
-
-  joinBtn.addEventListener('click', () => {
-    const name = (nameInput.value || '').trim();
-    const code = (roomInput.value || '').trim().toUpperCase();
-
-    if (!name) {
-      alert('Te rog sa introduci un nume.');
-      return;
-    }
-    if (code.length !== 4) {
-      alert('Codul camerei trebuie sa aiba 4 litere.');
-      return;
-    }
-
-    window.location.href = `macao-game.html?room=${code}&player=${encodeURIComponent(name)}`;
   });
 }
 
@@ -314,6 +303,8 @@ function initMacaoGame() {
     });
   }
 
+  macaoPreloadCards();
+
   macaoConnectWebSocket()
     .then(() => {
       macaoSend({
@@ -325,44 +316,282 @@ function initMacaoGame() {
     .catch(() => {});
 }
 
-function macaoPngPathForCard(card) {
+// Cărțile sunt în client/cards/*.webp: ~10 KB fiecare, față de ~140 KB cât aveau
+// PNG-urile vechi. Dacă un WebP lipsește, cădem înapoi pe PNG-ul vechi.
+const MACAO_CARD_DIR = 'cards/';
+const MACAO_PNG_DIR = '../server/node_modules/svg-cards/png/2x/';
+
+function macaoCardFileName(card) {
   if (!card) return '';
   const { suit, rank } = card;
-
-  if (suit === 'joker') {
-    return rank === 'JOKER_BLACK'
-      ? '../server/node_modules/svg-cards/png/2x/joker_black.png'
-      : '../server/node_modules/svg-cards/png/2x/joker_red.png';
-  }
-
-  const suitId = suit; // 'heart', 'diamond', 'club', 'spade'
+  if (suit === 'joker') return rank === 'JOKER_BLACK' ? 'joker_black' : 'joker_red';
   let rankId = '';
   if (rank === 'J') rankId = 'jack';
   else if (rank === 'Q') rankId = 'queen';
   else if (rank === 'K') rankId = 'king';
   else if (rank === 'A') rankId = '1';
   else rankId = String(rank);
+  return `${suit}_${rankId}`;
+}
 
-  return `../server/node_modules/svg-cards/png/2x/${suitId}_${rankId}.png`;
+function macaoPngPathForCard(card) {
+  const name = macaoCardFileName(card);
+  return name ? `${MACAO_CARD_DIR}${name}.webp` : '';
+}
+
+function macaoCardImgHtml(name, alt) {
+  return `<img class="card-img" src="${MACAO_CARD_DIR}${name}.webp" ` +
+    `onerror="this.onerror=null;this.src='${MACAO_PNG_DIR}${name}.png'" ` +
+    `alt="${alt}" draggable="false" decoding="async" />`;
 }
 
 function renderMacaoCardFace(card) {
-  const src = macaoPngPathForCard(card);
-  if (!src) return '';
-  return `<img class="card-img" src="${src}" alt="card" />`;
+  const name = macaoCardFileName(card);
+  return name ? macaoCardImgHtml(name, 'card') : '';
 }
 
 function renderMacaoCardBack() {
-  const src = '../server/node_modules/svg-cards/png/2x/back-red.png';
-  const fallback = '../server/node_modules/svg-cards/png/2x/back.png';
-  // încercăm un spate roșu dacă există, altfel folosim back.png
-  return `<img class="card-img" src="${src}" onerror="this.src='${fallback}'" alt="back" />`;
+  return macaoCardImgHtml('back-red', 'back');
 }
 
-// Track previous state for animation diffing
-let macaoPrevHandIds = [];
-let macaoPrevOppCount = 0;
+// Descărcăm și decodăm toate cărțile din timp, ca o carte nouă să apară
+// instant, fără clipire.
+function macaoPreloadCards() {
+  if (!window.CardFX) return;
+  CardFX.preload(CardFX.allCardNames().map((n) => `${MACAO_CARD_DIR}${n}.webp`));
+}
+
+// --------------------------------------------------
+// Animații (efectele comune sunt în card-fx.js)
+// --------------------------------------------------
+
+function macaoCanAnimate() {
+  return !!window.CardFX && CardFX.canAnimate();
+}
+
+function macaoRectOk(r) {
+  return !!(r && r.width > 0 && r.height > 0);
+}
+
+// Cărțile rămase în mână alunecă lin în noua poziție (în loc să sară).
+function macaoSlideFrom(el, prevRect) {
+  if (!macaoRectOk(prevRect)) return;
+  const r = el.getBoundingClientRect();
+  const dx = prevRect.left - r.left;
+  const dy = prevRect.top - r.top;
+  if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+  el.animate(
+    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0px, 0px)' }],
+    { duration: 280, easing: 'cubic-bezier(0.25, 0.8, 0.3, 1)' }
+  );
+}
+
+function macaoCreateHandCard(card) {
+  const div = document.createElement('div');
+  div.className = 'macao-card macao-card-face';
+  div.dataset.cardId = card.id;
+  div.dataset.face = macaoCardFileName(card);
+  div.innerHTML = renderMacaoCardFace(card);
+  macaoAttachCardTap(div, card);
+  return div;
+}
+
+// Actualizează mâna jucătorului fără să o reconstruiască: cărțile care rămân
+// sunt aceleași elemente (imaginile nu se reîncarcă, deci nu clipesc).
+// Întoarce cărțile scoase din mână (cu poziția lor), pentru zborul spre talon.
+function macaoRenderPlayerHand(handEl, hand, anim) {
+  const existing = new Map();
+  Array.from(handEl.children).forEach((el) => {
+    if (el.dataset && el.dataset.cardId) existing.set(el.dataset.cardId, el);
+    else el.remove();
+  });
+
+  const prevRects = new Map();
+  if (anim.enabled) existing.forEach((el, id) => prevRects.set(id, el.getBoundingClientRect()));
+
+  const wanted = new Map(hand.map((c) => [c.id, c]));
+  const removed = [];
+  existing.forEach((el, id) => {
+    const card = wanted.get(id);
+    if (!card || el.dataset.face !== macaoCardFileName(card)) {
+      removed.push({ id, html: el.innerHTML, rect: prevRects.get(id) });
+      el.remove();
+      existing.delete(id);
+    }
+  });
+
+  const added = [];
+  hand.forEach((card, idx) => {
+    let el = existing.get(card.id);
+    if (!el) {
+      el = macaoCreateHandCard(card);
+      added.push(el);
+    }
+    el.classList.remove('macao-card-pending');
+    const at = handEl.children[idx];
+    if (at !== el) handEl.insertBefore(el, at || null);
+  });
+
+  if (anim.enabled) {
+    existing.forEach((el, id) => macaoSlideFrom(el, prevRects.get(id)));
+    if (added.length) CardFX.bump(anim.deckEl, 0.9);
+    if (added.length >= 2) {
+      CardFX.floatText(handEl, `+${added.length} cărți`, { color: '#ffe3e3', size: '1.7rem', delay: 120 });
+    }
+    // Cartea trasă zboară din pachet în arc și se întoarce cu fața în sus
+    added.forEach((el, i) => {
+      el.style.visibility = 'hidden';
+      CardFX.fly({
+        from: anim.deckRect,
+        to: el.getBoundingClientRect(),
+        front: renderMacaoCardFace(wanted.get(el.dataset.cardId)),
+        back: renderMacaoCardBack(),
+        flip: 'toFront',
+        delay: i * 110,
+        duration: 540,
+        lift: 64,
+        spin: CardFX.rand(-16, 16),
+        onLand: () => {
+          el.style.visibility = '';
+          CardFX.land(el);
+        },
+      });
+    });
+  }
+
+  return removed;
+}
+
+// Mâna adversarului: adăugăm / scoatem doar diferența, nu refacem tot.
+function macaoRenderOpponentHand(oppEl, count, anim) {
+  const children = Array.from(oppEl.children);
+  const prevRects = anim.enabled ? children.map((c) => c.getBoundingClientRect()) : [];
+  const removedRects = [];
+
+  for (let i = children.length - 1; i >= count; i--) {
+    removedRects.unshift(prevRects[i]);
+    children[i].remove();
+  }
+
+  const added = [];
+  for (let i = children.length; i < count; i++) {
+    const div = document.createElement('div');
+    div.className = 'macao-card macao-card-back';
+    div.innerHTML = renderMacaoCardBack();
+    oppEl.appendChild(div);
+    added.push(div);
+  }
+
+  if (anim.enabled) {
+    Array.from(oppEl.children).forEach((el, i) => {
+      if (i < prevRects.length && !added.includes(el)) macaoSlideFrom(el, prevRects[i]);
+    });
+    if (added.length) CardFX.bump(anim.deckEl, 0.9);
+    if (added.length >= 2) {
+      CardFX.floatText(oppEl, `+${added.length} cărți`, { color: '#ffe3e3', size: '1.7rem', delay: 120 });
+    }
+    added.forEach((el, i) => {
+      el.style.visibility = 'hidden';
+      CardFX.fly({
+        from: anim.deckRect,
+        to: el.getBoundingClientRect(),
+        front: renderMacaoCardBack(),
+        delay: i * 110,
+        duration: 480,
+        lift: 40,
+        onLand: () => {
+          el.style.visibility = '';
+          CardFX.land(el);
+        },
+      });
+    });
+  }
+
+  return removedRects;
+}
+
+// Talonul e un teanc: cartea nouă stă deasupra, câteva dedesubt, ușor rotite.
+function macaoPushDiscard(discardEl, wrapper) {
+  Array.from(discardEl.children).forEach((c) => c.classList.add('under'));
+  wrapper.classList.remove('under');
+  discardEl.appendChild(wrapper);
+  while (discardEl.children.length > 4) discardEl.firstElementChild.remove();
+}
+
+function macaoMakeDiscardLayer(html, tilt) {
+  const w = document.createElement('div');
+  w.className = 'macao-discard-card';
+  w.innerHTML = html;
+  if (tilt) w.style.transform = `rotate(${tilt}deg)`;
+  return w;
+}
+
+// Efectele speciale când o carte aterizează pe talon
+function macaoDiscardEffects(state, prevState, discardEl, count) {
+  const card = state.topDiscard;
+  if (!card || !macaoCanAnimate()) return;
+  const r = discardEl.getBoundingClientRect();
+  const table = document.querySelector('.macao-table');
+  const attack = { '2': 2, '3': 3, JOKER_BLACK: 5, JOKER_RED: 10 }[card.rank];
+
+  if (attack) {
+    const jokerRed = card.rank === 'JOKER_RED';
+    const jokerBlack = card.rank === 'JOKER_BLACK';
+    CardFX.ring(r, jokerRed ? 'rgba(255, 40, 40, 0.95)' : jokerBlack ? 'rgba(150, 60, 255, 0.95)' : 'rgba(255, 90, 90, 0.95)');
+    CardFX.floatText(r, `+${state.pendingDraw || attack}`, {
+      color: jokerBlack ? '#e2c6ff' : '#ff6b6b',
+      size: jokerRed ? '3rem' : jokerBlack ? '2.6rem' : '2.3rem',
+    });
+    CardFX.shake(table, jokerRed ? 11 : jokerBlack ? 8 : 5);
+    if (window.Sunet) Sunet.play(jokerRed || jokerBlack ? 'joker' : 'atac');
+    if (jokerRed) {
+      CardFX.flash('rgba(255, 40, 40, 1)', 0.33);
+      CardFX.burst(r, { emojis: ['🔥', '💥', '🔥', '❤️‍🔥'], count: 14, spread: 140 });
+    } else if (jokerBlack) {
+      CardFX.flash('rgba(70, 0, 110, 1)', 0.3);
+      CardFX.burst(r, { emojis: ['💀', '🖤', '⚡'], count: 12, spread: 120 });
+    } else {
+      CardFX.burst(r, { colors: ['#ff4d4d', '#ff9a9a', '#ffffff'], count: 12, spread: 80 });
+    }
+    return;
+  }
+
+  if (card.rank === '4' && prevState && prevState.attackActive && !state.attackActive) {
+    CardFX.ring(r, 'rgba(90, 170, 255, 0.95)');
+    CardFX.floatText(r, '🛡️ Stop!', { color: '#cfe7ff' });
+    if (window.Sunet) Sunet.play('scut');
+    CardFX.burst(r, { colors: ['#6ab8ff', '#cfe7ff', '#ffffff'], count: 14, spread: 90 });
+    return;
+  }
+
+  if (card.rank === 'A') {
+    CardFX.ring(r, 'rgba(255, 170, 60, 0.95)');
+    CardFX.floatText(r, '⏭ Stai o tură', { color: '#ffe2ae', size: '1.6rem' });
+    if (window.Sunet) Sunet.play('sari');
+    CardFX.burst(r, { colors: ['#ffb347', '#ffd27f', '#ffffff'], count: 10, spread: 70 });
+    return;
+  }
+
+  if (card.rank === '7') {
+    CardFX.ring(r, 'rgba(255, 255, 255, 0.9)');
+    CardFX.burst(r, { emojis: ['♥️', '♦️', '♣️', '♠️'], count: 8, spread: 90 });
+    if (window.Sunet) Sunet.play('magie');
+    return;
+  }
+
+  // carte obișnuită: câteva scântei; mai multe la perechi
+  CardFX.burst(r, { count: count > 1 ? 18 : 8, spread: count > 1 ? 110 : 60 });
+  if (count > 1) CardFX.floatText(r, `×${count}`, { color: '#fff3c4' });
+}
+
+// Mesaj scurt care dispare singur (în loc de alert(), care bloca tot jocul).
+function macaoShowToast(text) {
+  if (window.CardFX) CardFX.toast(text);
+}
+
 let macaoPrevTopDiscardId = null;
+let macaoPrevStatus = null;
+let macaoDiscardSeq = 0;
 
 let macaoPairMode = false;
 let macaoSelectedForPairs = [];
@@ -407,6 +636,9 @@ function macaoOnCardClick(card) {
 
   if (state.pendingSuitChoice) return;
   if (!state.yourTurn) return;
+  // Răspuns vizual imediat, cât timp așteptăm serverul
+  const el = document.querySelector(`#macao-player-hand [data-card-id="${card.id}"]`);
+  if (el) el.classList.add('macao-card-pending');
   macaoSend({ type: 'macao_play', cardId: card.id });
 }
 
@@ -464,6 +696,7 @@ function macaoUpdatePairSelectionUI() {
 function applyMacaoState(state) {
   if (!state) return;
 
+  const prevState = macaoLastState;
   macaoLastState = state;
 
   const statusEl = document.getElementById('macao-status-text');
@@ -482,7 +715,7 @@ function applyMacaoState(state) {
   if (oppNameEl) oppNameEl.textContent = state.opponentName || 'Asteptam adversarul';
 
   if (state.status === 'waiting') {
-    if (statusEl) statusEl.textContent = 'Așteptăm să intre și adversarul în cameră.';
+    if (statusEl) statusEl.textContent = 'Așteptăm să intre și celălalt în joc 💌';
   } else if (state.status === 'active') {
     if (statusEl) statusEl.textContent = '';
   } else if (state.status === 'finished') {
@@ -521,54 +754,26 @@ function applyMacaoState(state) {
     overSection.style.display = 'none';
   }
 
+  // Animăm doar în timpul unui joc deja pornit (nu la intrare / reconectare / joc nou)
+  const anim = { enabled: macaoPrevStatus === 'active' && macaoCanAnimate() };
+  if (anim.enabled) {
+    const deckSlot = document.querySelector('#macao-draw-pile .card-slot');
+    anim.deckEl = deckSlot;
+    anim.deckRect = deckSlot ? deckSlot.getBoundingClientRect() : null;
+    anim.enabled = macaoRectOk(anim.deckRect);
+  }
+  macaoPrevStatus = state.status;
+
+  let oppRemovedRects = [];
   if (oppHandEl) {
-    const count = state.opponentCardCount || 0;
-    const prevCount = macaoPrevOppCount;
-    oppHandEl.innerHTML = '';
-    for (let i = 0; i < count; i++) {
-      const div = document.createElement('div');
-      div.className = 'macao-card macao-card-back';
-      // Animate only new cards (extras)
-      if (i >= prevCount) {
-        div.classList.add('macao-opp-appear');
-        div.style.animationDelay = `${(i - prevCount) * 0.06}s`;
-      }
-      div.innerHTML = renderMacaoCardBack();
-      oppHandEl.appendChild(div);
-    }
-    macaoPrevOppCount = count;
+    oppRemovedRects = macaoRenderOpponentHand(oppHandEl, state.opponentCardCount || 0, anim);
   }
 
+  let myRemoved = [];
   if (playerHandEl) {
-    const hand = state.yourHand || [];
-    const currentIds = hand.map(c => c.id);
-    const handUnchanged =
-      currentIds.length === macaoPrevHandIds.length &&
-      currentIds.every((id, i) => id === macaoPrevHandIds[i]);
-
-    if (!handUnchanged) {
-      const newIds = currentIds.filter(id => !macaoPrevHandIds.includes(id));
-      playerHandEl.innerHTML = '';
-      hand.forEach((card, idx) => {
-        const div = document.createElement('div');
-        div.className = 'macao-card macao-card-face';
-        if (newIds.includes(card.id)) {
-          div.classList.add('macao-card-appear');
-          const newIdx = newIds.indexOf(card.id);
-          div.style.animationDelay = `${newIdx * 0.08}s`;
-        }
-        div.innerHTML = renderMacaoCardFace(card);
-        div.dataset.cardId = card.id;
-        macaoAttachCardTap(div, card);
-        playerHandEl.appendChild(div);
-      });
-      macaoPrevHandIds = currentIds;
-
-      // Restore pair selection visuals after rebuild
-      if (macaoPairMode && macaoSelectedForPairs.length > 0) {
-        macaoUpdatePairSelectionUI();
-      }
-    }
+    myRemoved = macaoRenderPlayerHand(playerHandEl, state.yourHand || [], anim);
+    // Refacem evidențierea perechilor (dacă suntem în modul perechi)
+    if (macaoPairMode) macaoUpdatePairSelectionUI();
   }
 
   if (drawCountEl) {
@@ -578,14 +783,93 @@ function applyMacaoState(state) {
   if (topDiscardEl) {
     const newDiscardId = state.topDiscard ? state.topDiscard.id : null;
     if (newDiscardId !== macaoPrevTopDiscardId) {
-      topDiscardEl.innerHTML = '';
-      if (state.topDiscard) {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'macao-discard-reveal';
-        wrapper.innerHTML = renderMacaoCardFace(state.topDiscard);
-        topDiscardEl.appendChild(wrapper);
+      const seq = ++macaoDiscardSeq;
+      const discardRect = topDiscardEl.getBoundingClientRect();
+
+      // Ce zboară spre talon: cărțile mele jucate sau cele ale adversarului
+      let flights = [];
+      if (anim.enabled && state.topDiscard) {
+        if (myRemoved.length) {
+          flights = myRemoved
+            .slice()
+            .sort((x, y) => (x.id === newDiscardId) - (y.id === newDiscardId))
+            .map((r) => ({ rect: r.rect, front: r.html, known: true }));
+        } else if (oppRemovedRects.length) {
+          const last = oppRemovedRects.length - 1;
+          flights = oppRemovedRects.map((rect, i) => ({
+            rect,
+            // doar cartea de sus o știm; cea a adversarului se întoarce în zbor
+            front: i === last ? renderMacaoCardFace(state.topDiscard) : renderMacaoCardBack(),
+            back: renderMacaoCardBack(),
+            flip: i === last ? 'toFront' : null,
+            known: i === last,
+          }));
+        }
+      }
+
+      if (!flights.length) {
+        // fără zbor (intrare, reconectare, joc nou): talonul are doar cartea de sus
+        topDiscardEl.innerHTML = '';
+        if (state.topDiscard) {
+          const w = macaoMakeDiscardLayer(renderMacaoCardFace(state.topDiscard), 0);
+          w.classList.add('macao-discard-reveal');
+          topDiscardEl.appendChild(w);
+        }
+      } else {
+        const topHtml = renderMacaoCardFace(state.topDiscard);
+        flights.forEach((f, i) => {
+          const last = i === flights.length - 1;
+          const tilt = CardFX.rand(-10, 10);
+          CardFX.fly({
+            from: f.rect,
+            to: discardRect,
+            front: f.front,
+            back: f.back,
+            flip: f.flip || null,
+            delay: i * 150,
+            duration: 500,
+            lift: 56,
+            spin: CardFX.rand(-38, 38),
+            endRotate: tilt,
+            onLand: () => {
+              if (seq !== macaoDiscardSeq && !last) return;
+              if (!f.known && !last) return; // cartea ascunsă a adversarului nu rămâne pe talon
+              const layer = macaoMakeDiscardLayer(last ? topHtml : f.front, tilt);
+              if (seq === macaoDiscardSeq) {
+                macaoPushDiscard(topDiscardEl, layer);
+              } else {
+                // între timp s-a mai jucat ceva: o punem dedesubt
+                layer.classList.add('under');
+                topDiscardEl.insertBefore(layer, topDiscardEl.lastElementChild);
+              }
+              CardFX.land(layer, `rotate(${tilt}deg)`);
+              if (last) macaoDiscardEffects(state, prevState, topDiscardEl, flights.length);
+            },
+          });
+        });
       }
       macaoPrevTopDiscardId = newDiscardId;
+    }
+  }
+
+  // „Macao!” când cuiva îi mai rămâne o singură carte
+  if (prevState && prevState.status === 'active' && state.status === 'active' && macaoCanAnimate()) {
+    const myBefore = (prevState.yourHand || []).length;
+    const myNow = (state.yourHand || []).length;
+    if (myBefore > 1 && myNow === 1 && playerHandEl) {
+      setTimeout(() => {
+        CardFX.floatText(playerHandEl, 'Macao! 🎉', { color: '#fff1a8', size: '2.4rem', rise: -80 });
+        if (window.Sunet) Sunet.play('macao');
+        CardFX.burst(playerHandEl, { emojis: ['✨', '🌟', '🎉'], count: 10, spread: 110 });
+      }, 550);
+    }
+    const oppBefore = prevState.opponentCardCount || 0;
+    const oppNow = state.opponentCardCount || 0;
+    if (oppBefore > 1 && oppNow === 1 && oppHandEl) {
+      setTimeout(() => {
+        CardFX.floatText(oppHandEl, 'Macao! 😱', { color: '#ffd1dc', size: '2.2rem' });
+        if (window.Sunet) Sunet.play('macao');
+      }, 550);
     }
   }
 
@@ -599,6 +883,18 @@ function applyMacaoState(state) {
       demandedEl.innerHTML = `<span class="demanded-symbol ${isRed ? 'demanded-red' : 'demanded-black'}">${suitSymbols[state.demandedSuit]}</span>`;
       demandedEl.title = suitNames[state.demandedSuit] || '';
       demandedEl.style.display = 'flex';
+      // culoarea tocmai a fost aleasă: simbolul apare cu un mic „pop”
+      if ((!prevState || prevState.demandedSuit !== state.demandedSuit) && macaoCanAnimate()) {
+        demandedEl.animate(
+          [
+            { transform: 'scale(0.2) rotate(-90deg)', opacity: 0 },
+            { transform: 'scale(1.35) rotate(10deg)', opacity: 1, offset: 0.6 },
+            { transform: 'scale(1) rotate(0deg)', opacity: 1 },
+          ],
+          { duration: 480, easing: 'ease-out' }
+        );
+        CardFX.ring(demandedEl, isRed ? 'rgba(255, 80, 80, 0.95)' : 'rgba(255, 255, 255, 0.95)', 90);
+      }
     } else {
       demandedEl.style.display = 'none';
     }
@@ -628,25 +924,29 @@ function applyMacaoState(state) {
     pairConfirmWrap.style.display = macaoPairMode ? 'flex' : 'none';
   }
 
-  if (macaoPairMode) {
-    macaoUpdatePairSelectionUI();
-  } else {
-    const cards = document.getElementById('macao-player-hand');
-    if (cards) cards.querySelectorAll('.macao-card-selected').forEach((el) => el.classList.remove('macao-card-selected'));
-  }
+  // În afara modului perechi nu rămâne nicio carte colorată / ridicată
+  macaoUpdatePairSelectionUI();
 
   // cand primim un state "finished", afisam si fereastra de game over cu info de baza
   if (overSection && overText && state.status === 'finished') {
     overSection.style.display = 'block';
     // textul final este setat in handleMacaoGameOver; aici nu il mai suprascriem
     if (overRoom && macaoRoomCode) {
-      overRoom.textContent = `Camera: ${macaoRoomCode}`;
+      overRoom.textContent = '';
     }
   }
 }
 
+function macaoCelebrate() {
+  if (window.CardFX) CardFX.celebrate('Ai câștigat! 🏆');
+}
+
 function handleMacaoGameOver(msg) {
   if (!msg) return;
+
+  // lăsăm ultima carte să aterizeze, apoi sărbătorim
+  if (msg.winner === 'you') setTimeout(macaoCelebrate, 650);
+  else if (msg.winner === 'opponent' && window.Sunet) setTimeout(() => Sunet.play('infrangere'), 650);
 
   if (typeof recordWin === 'function') {
     if (msg.winner === 'you') {
@@ -682,7 +982,7 @@ function handleMacaoGameOver(msg) {
       overText2.textContent = 'Joc terminat.';
     }
     if (overRoom2 && macaoRoomCode) {
-      overRoom2.textContent = `Camera: ${macaoRoomCode}`;
+      overRoom2.textContent = '';
     }
   }
 }
@@ -698,4 +998,22 @@ window.addEventListener('DOMContentLoaded', () => {
   } else if (page === 'macao-game') {
     initMacaoGame();
   }
+});
+
+// Când pleci de pe pagină, browserul o poate păstra în memorie (pentru „Înapoi”)
+// cu conexiunea încă deschisă; serverul ar crede că încă ești în joc și celălalt
+// ar primi invitații vechi. Închidem conexiunea la plecare și o refacem la revenire.
+window.addEventListener('pagehide', () => {
+  const s = macaoSocket;
+  macaoSocket = null;
+  if (s) {
+    s.onclose = null;
+    s.onerror = null;
+    try { s.close(); } catch (_) {}
+  }
+});
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  const r = macaoConnectWebSocket();
+  if (r && typeof r.catch === 'function') r.catch(() => {});
 });

@@ -15,7 +15,9 @@ let _razPingInterval = null;
 
 function razboiWsUrl() {
   const host = window.location.hostname;
-  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  // Local (calculator sau telefon în aceeași rețea Wi-Fi): serverul pornit pe calculator
+  const isLocal = host === 'localhost' || host === '127.0.0.1' ||
+    /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
   if (!isLocal) {
     return 'wss://two222-h9x4.onrender.com';
   }
@@ -125,11 +127,14 @@ function handleRazboiServerMessage(message) {
       case 'razboi_state':
         applyRazboiState(message.state);
         break;
-      case 'razboi_error':
-        alert(message.message);
+      case 'razboi_error': {
+        // mesaj scurt care dispare singur, în loc de alert() care bloca jocul
+        if (window.CardFX) CardFX.toast(message.message);
+        else alert(message.message);
         const statusEl = document.getElementById('razboi-status-text');
         if (statusEl) statusEl.textContent = message.message || '';
         break;
+      }
       case 'razboi_game_over':
         handleRazboiGameOver(message);
         break;
@@ -152,8 +157,6 @@ function handleRazboiServerMessage(message) {
 function initRazboiLobby() {
   const nameInput = document.getElementById('razboi-player-name');
   const createBtn = document.getElementById('razboi-create-room');
-  const joinBtn = document.getElementById('razboi-join-room');
-  const roomInput = document.getElementById('razboi-room-code');
 
   const user = typeof getLoggedInUser === 'function' ? getLoggedInUser() : null;
   if (user && nameInput) {
@@ -173,24 +176,8 @@ function initRazboiLobby() {
       await razboiConnectWebSocket();
       razboiSend({ type: 'razboi_create_room' });
       const lobbyStatus = document.getElementById('razboi-lobby-status');
-      if (lobbyStatus) lobbyStatus.textContent = 'Se genereaza camera...';
+      if (lobbyStatus) lobbyStatus.textContent = 'Pornim jocul...';
     } catch (_) {}
-  });
-
-  joinBtn.addEventListener('click', () => {
-    const name = (nameInput.value || '').trim();
-    const code = (roomInput.value || '').trim().toUpperCase();
-
-    if (!name) {
-      alert('Te rog sa introduci un nume.');
-      return;
-    }
-    if (code.length !== 4) {
-      alert('Codul camerei trebuie sa aiba 4 litere.');
-      return;
-    }
-
-    window.location.href = `razboi-game.html?room=${code}&player=${encodeURIComponent(name)}`;
   });
 }
 
@@ -198,32 +185,141 @@ function initRazboiLobby() {
 // GAME
 // --------------------------------------------------
 
-function razboiPngPathForCard(card) {
+// Cărțile sunt în client/cards/*.webp (~10 KB fiecare, față de ~140 KB PNG).
+const RAZBOI_CARD_DIR = 'cards/';
+const RAZBOI_PNG_DIR = '../server/node_modules/svg-cards/png/2x/';
+
+function razboiCardName(card) {
   if (!card) return '';
   const { suit, rank } = card;
-
-  const suitId = suit; // 'heart', 'diamond', 'club', 'spade'
   let rankId = '';
   if (rank === 'J') rankId = 'jack';
   else if (rank === 'Q') rankId = 'queen';
   else if (rank === 'K') rankId = 'king';
   else if (rank === 'A') rankId = '1';
   else rankId = String(rank);
+  return `${suit}_${rankId}`;
+}
 
-  return `../server/node_modules/svg-cards/png/2x/${suitId}_${rankId}.png`;
+function razboiPngPathForCard(card) {
+  const name = razboiCardName(card);
+  return name ? `${RAZBOI_CARD_DIR}${name}.webp` : '';
+}
+
+function razboiImgHtml(name, alt) {
+  return `<img class="card-img" src="${RAZBOI_CARD_DIR}${name}.webp" ` +
+    `onerror="this.onerror=null;this.src='${RAZBOI_PNG_DIR}${name}.png'" ` +
+    `alt="${alt}" draggable="false" decoding="async" />`;
+}
+
+function razboiBackHtml() {
+  return razboiImgHtml('back-red', 'back');
 }
 
 function renderRazboiCardFace(card) {
-  const src = razboiPngPathForCard(card);
-  if (!src) return '';
-  return `<div class="razboi-card-reveal" data-card-id="${card.suit}_${card.rank}">
-    <img class="card-img" src="${src}" alt="card" />
-  </div>`;
+  const name = razboiCardName(card);
+  if (!name) return '';
+  return `<div class="razboi-card-reveal" data-card-id="${card.suit}_${card.rank}">${razboiImgHtml(name, 'card')}</div>`;
 }
 
 // Track displayed cards to avoid re-animating unchanged ones
 let razboiLastYouCardId = null;
 let razboiLastOppCardId = null;
+let razboiPrevInWar = false;
+let razboiPrevStatus = null;
+let razboiPendingCollect = null; // cărțile rundei trecute, care trebuie strânse
+
+function razboiCanAnimate() {
+  return !!window.CardFX && CardFX.canAnimate();
+}
+
+// Pune o carte pe masă. În război cărțile se adună într-un teanc ușor decalat.
+// Cu animație, cartea zboară din pachet și se întoarce cu fața în sus.
+function razboiPlaceCard(slotEl, deckEl, card, stack, animate) {
+  if (!stack) slotEl.innerHTML = '';
+  const holder = document.createElement('div');
+  holder.innerHTML = renderRazboiCardFace(card);
+  const el = holder.firstElementChild;
+  if (!el) return null;
+
+  const n = Math.min(slotEl.children.length, 4);
+  if (stack && n) {
+    const dx = n * 5;
+    const dy = -n * 4;
+    el.style.left = `${dx}px`;
+    el.style.right = `${-dx}px`;
+    el.style.top = `${dy}px`;
+    el.style.bottom = `${-dy}px`;
+  }
+  while (slotEl.children.length >= 6) slotEl.firstElementChild.remove();
+
+  if (animate && deckEl) {
+    el.classList.add('razboi-no-anim');
+    el.style.visibility = 'hidden';
+    slotEl.appendChild(el);
+    CardFX.bump(deckEl, 0.9);
+    CardFX.fly({
+      from: deckEl,
+      to: el,
+      front: razboiImgHtml(razboiCardName(card), 'card'),
+      back: razboiBackHtml(),
+      flip: 'toFront',
+      duration: 520,
+      lift: 48,
+      spin: CardFX.rand(-14, 14),
+      onLand: () => {
+        el.style.visibility = '';
+        CardFX.land(el);
+        CardFX.burst(el, { count: 6, spread: 50 });
+      },
+    });
+  } else {
+    slotEl.appendChild(el);
+  }
+  return el;
+}
+
+// Strânge cărțile de pe masă: zboară, întorcându-se cu spatele, în pachetul câștigătorului.
+function razboiCollect(winner) {
+  const youSlot = document.getElementById('razboi-you-last');
+  const oppSlot = document.getElementById('razboi-opponent-last');
+  const youDeck = document.getElementById('razboi-you-deck');
+  const oppDeck = document.getElementById('razboi-opponent-deck');
+  if (!youSlot || !oppSlot) return;
+
+  const cards = [...Array.from(oppSlot.children), ...Array.from(youSlot.children)];
+  const flights = razboiCanAnimate() && winner
+    ? cards.map((c) => ({ rect: c.getBoundingClientRect(), html: c.innerHTML }))
+    : [];
+  oppSlot.innerHTML = '';
+  youSlot.innerHTML = '';
+  razboiLastYouCardId = null;
+  razboiLastOppCardId = null;
+  if (!flights.length) return;
+
+  const target = winner === 'you' ? youDeck : oppDeck;
+  const countEl = document.getElementById(winner === 'you' ? 'razboi-you-count' : 'razboi-opponent-count');
+  flights.forEach((f, i) => {
+    const last = i === flights.length - 1;
+    CardFX.fly({
+      from: f.rect,
+      to: target,
+      front: f.html,
+      back: razboiBackHtml(),
+      flip: 'toBack',
+      delay: i * 70,
+      duration: 460,
+      lift: 34,
+      spin: CardFX.rand(-20, 20),
+      onLand: last
+        ? () => {
+            CardFX.bump(target, 0.86);
+            if (countEl) CardFX.bump(countEl, 1.4);
+          }
+        : null,
+    });
+  });
+}
 
 function initRazboiGame() {
   const params = new URLSearchParams(window.location.search);
@@ -248,6 +344,7 @@ function initRazboiGame() {
       if (!razboiLastState || razboiLastState.status !== 'active') return;
       if (!razboiCanPlay) return;
       razboiCanPlay = false;
+      if (window.CardFX) CardFX.bump(youDeck, 0.9);
       razboiSend({ type: 'razboi_play_round' });
     });
   }
@@ -264,6 +361,11 @@ function initRazboiGame() {
     homeOverlay.addEventListener('click', () => {
       window.location.href = '../2222.html';
     });
+  }
+
+  // Descărcăm toate cărțile din timp, ca să apară instant, fără clipire
+  if (window.CardFX) {
+    CardFX.preload(CardFX.allCardNames().map((n) => `${RAZBOI_CARD_DIR}${n}.webp`));
   }
 
   razboiConnectWebSocket()
@@ -298,39 +400,56 @@ function applyRazboiState(state) {
   if (youNameEl && state.youName) youNameEl.textContent = state.youName;
 
   if (statusEl) {
-    if (state.status === 'waiting') statusEl.textContent = 'Așteptăm să intre și adversarul în cameră.';
+    if (state.status === 'waiting') statusEl.textContent = 'Așteptăm să intre și celălalt în joc 💌';
     else if (state.status === 'active') statusEl.textContent = '';
     else if (state.status === 'finished') statusEl.textContent = 'Joc terminat.';
   }
 
-  if (oppLastEl) {
-    const newOppId = state.lastOpponentCard ? `${state.lastOpponentCard.suit}_${state.lastOpponentCard.rank}` : null;
-    if (newOppId !== razboiLastOppCardId) {
-      oppLastEl.innerHTML = '';
-      if (state.lastOpponentCard) {
-        oppLastEl.innerHTML = renderRazboiCardFace(state.lastOpponentCard);
-      }
-      razboiLastOppCardId = newOppId;
-    }
+  const oppDeckEl = document.getElementById('razboi-opponent-deck');
+  const youDeckEl = document.getElementById('razboi-you-deck');
+  const layoutEl = document.querySelector('.razboi-layout');
+
+  const prevInWar = razboiPrevInWar;
+  razboiPrevInWar = !!state.inWar;
+  const animate = razboiPrevStatus === 'active' && razboiCanAnimate();
+  razboiPrevStatus = state.status;
+  // în război (și la cartea care îl decide) cărțile se adună în teanc
+  const stack = prevInWar || !!state.inWar;
+
+  const newOppId = state.lastOpponentCard ? `${state.lastOpponentCard.suit}_${state.lastOpponentCard.rank}` : null;
+  const newYouId = state.lastYouCard ? `${state.lastYouCard.suit}_${state.lastYouCard.rank}` : null;
+  const cardsChanged = newOppId !== razboiLastOppCardId || newYouId !== razboiLastYouCardId;
+
+  // Cărțile rundei trecute încă sunt pe masă: le strângem înainte de cele noi
+  if (razboiPendingCollect && cardsChanged) {
+    const w = razboiPendingCollect.winner;
+    razboiPendingCollect = null;
+    razboiCollect(animate ? w : null);
   }
 
-  if (youLastEl) {
-    const newYouId = state.lastYouCard ? `${state.lastYouCard.suit}_${state.lastYouCard.rank}` : null;
-    if (newYouId !== razboiLastYouCardId) {
-      youLastEl.innerHTML = '';
-      if (state.lastYouCard) {
-        youLastEl.innerHTML = renderRazboiCardFace(state.lastYouCard);
-      }
-      razboiLastYouCardId = newYouId;
-    }
+  if (oppLastEl && newOppId !== razboiLastOppCardId) {
+    if (!state.lastOpponentCard) oppLastEl.innerHTML = '';
+    else razboiPlaceCard(oppLastEl, oppDeckEl, state.lastOpponentCard, stack, animate);
+    razboiLastOppCardId = newOppId;
+  }
+
+  if (youLastEl && newYouId !== razboiLastYouCardId) {
+    if (!state.lastYouCard) youLastEl.innerHTML = '';
+    else razboiPlaceCard(youLastEl, youDeckEl, state.lastYouCard, stack, animate);
+    razboiLastYouCardId = newYouId;
   }
 
   // Apply win/lose glow after both cards are visible
-  if (state.lastYouCard && state.lastOpponentCard && !state.inWar) {
+  if (cardsChanged && state.lastYouCard && state.lastOpponentCard && !state.inWar) {
     const result = state.roundWinner;
+    const wonWar = prevInWar;
     setTimeout(() => {
-      const youCard = youLastEl && youLastEl.querySelector('.razboi-card-reveal');
-      const oppCard = oppLastEl && oppLastEl.querySelector('.razboi-card-reveal');
+      const youCards = youLastEl ? youLastEl.querySelectorAll('.razboi-card-reveal') : [];
+      const oppCards = oppLastEl ? oppLastEl.querySelectorAll('.razboi-card-reveal') : [];
+      const youCard = youCards[youCards.length - 1];
+      const oppCard = oppCards[oppCards.length - 1];
+      const total = youCards.length + oppCards.length;
+      const winCard = result === 'you' ? youCard : result === 'opponent' ? oppCard : null;
       if (result === 'you') {
         if (youCard) youCard.classList.add('razboi-win');
         if (oppCard) oppCard.classList.add('razboi-lose');
@@ -338,7 +457,27 @@ function applyRazboiState(state) {
         if (oppCard) oppCard.classList.add('razboi-win');
         if (youCard) youCard.classList.add('razboi-lose');
       }
-    }, 500);
+      if (winCard && window.Sunet) Sunet.play(result === 'you' ? 'castig' : 'pune');
+      if (winCard && razboiCanAnimate()) {
+        CardFX.ring(winCard, 'rgba(255, 209, 102, 0.95)');
+        CardFX.burst(winCard, wonWar
+          ? { emojis: ['🏆', '⭐', '✨'], count: 12, spread: 110 }
+          : { colors: ['#ffd166', '#fff3c4', '#ffffff'], count: 10, spread: 70 });
+        CardFX.floatText(winCard, `+${total}`, { color: result === 'you' ? '#c8ffb0' : '#ffd1dc', offsetY: -20 });
+      }
+    }, animate ? 620 : 500);
+  }
+
+  // Intrarea în război: fulger roșu, cutremur și text mare
+  if (state.inWar && !prevInWar && animate) {
+    setTimeout(() => {
+      const centerInfo = document.querySelector('.razboi-center-info');
+      if (window.Sunet) Sunet.play('razboi');
+      CardFX.flash('rgba(255, 40, 40, 1)', 0.32);
+      CardFX.shake(layoutEl, 10);
+      CardFX.floatText(centerInfo || layoutEl, '⚔️ RĂZBOI!', { color: '#ff6b6b', size: '2.8rem', duration: 1600 });
+      CardFX.burst(centerInfo || layoutEl, { emojis: ['⚔️', '💥', '🔥'], count: 12, spread: 130 });
+    }, 560);
   }
 
   // War shake effect
@@ -380,13 +519,13 @@ function applyRazboiState(state) {
           razboiCanPlay = true;
         }, 2000);
 
+        // după 2 secunde cărțile zboară în pachetul câștigătorului; dacă între timp
+        // adversarul trage deja, le strângem atunci (vezi razboiPendingCollect)
+        razboiPendingCollect = { winner: state.roundWinner };
         razboiHideCardsTimer = setTimeout(() => {
-          const oppLastEl2 = document.getElementById('razboi-opponent-last');
-          const youLastEl2 = document.getElementById('razboi-you-last');
-          if (oppLastEl2) oppLastEl2.innerHTML = '';
-          if (youLastEl2) youLastEl2.innerHTML = '';
-          razboiLastYouCardId = null;
-          razboiLastOppCardId = null;
+          const pending = razboiPendingCollect;
+          razboiPendingCollect = null;
+          razboiCollect(pending ? pending.winner : null);
         }, 2000);
       } else {
         // doar o singura carte intoarsa in runda normala
@@ -402,7 +541,7 @@ function applyRazboiState(state) {
   }
 
   if (overRoom && razboiRoomCode) {
-    overRoom.textContent = `Camera: ${razboiRoomCode}`;
+    overRoom.textContent = '';
   }
 }
 
@@ -430,13 +569,16 @@ function handleRazboiGameOver(msg) {
 
   razboiCanPlay = false;
 
+  if (msg.winner === 'you' && window.CardFX) setTimeout(() => CardFX.celebrate('Ai câștigat! 🏆'), 700);
+  else if (msg.winner === 'opponent' && window.Sunet) setTimeout(() => Sunet.play('infrangere'), 700);
+
   if (overSection && overText) {
     overSection.style.display = 'block';
     if (msg.winner === 'you') overText.textContent = `${razboiPlayerName} a castigat jocul!`;
     else if (msg.winner === 'opponent') overText.textContent = `${oppName} a castigat jocul. ${razboiPlayerName}, ai pierdut.`;
     else overText.textContent = 'Joc terminat.';
     if (overRoom && razboiRoomCode) {
-      overRoom.textContent = `Camera: ${razboiRoomCode}`;
+      overRoom.textContent = '';
     }
   }
 }
@@ -448,4 +590,22 @@ window.addEventListener('DOMContentLoaded', () => {
   } else if (page === 'razboi-game') {
     initRazboiGame();
   }
+});
+
+// Când pleci de pe pagină, browserul o poate păstra în memorie (pentru „Înapoi”)
+// cu conexiunea încă deschisă; serverul ar crede că încă ești în joc și celălalt
+// ar primi invitații vechi. Închidem conexiunea la plecare și o refacem la revenire.
+window.addEventListener('pagehide', () => {
+  const s = razboiSocket;
+  razboiSocket = null;
+  if (s) {
+    s.onclose = null;
+    s.onerror = null;
+    try { s.close(); } catch (_) {}
+  }
+});
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  const r = razboiConnectWebSocket();
+  if (r && typeof r.catch === 'function') r.catch(() => {});
 });

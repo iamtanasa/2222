@@ -2,12 +2,16 @@
 <html lang="ro">
 <head>
   <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://nzkihyaifxkfccwgiilp.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Razboi - Joc</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../style.css" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="../style.css?v=14" />
+  <link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body class="page-entry" data-page="razboi-game">
   <div class="bulls-container">
@@ -16,9 +20,8 @@
     <div class="bulls-icon">⚔️</div>
     <h1>Război</h1>
     <p class="subtitle" id="razboi-status-text"></p>
-    <p class="room-label">Camera: <span id="razboi-room-code-display">-</span></p>
 
-    <div class="glass-card bulls-card">
+    <div class="glass-card bulls-card masa-joc">
       <main class="game-main razboi-layout">
         <section class="razboi-opponent">
           <div class="player-label">
@@ -34,7 +37,7 @@
         </section>
 
         <section class="razboi-center-info">
-          <p id="razboi-message">Așteptăm să intrați amândoi în cameră.</p>
+          <p id="razboi-message">Așteptăm să intrați amândoi în joc.</p>
           <p class="razboi-battle-size">Cărți în joc: <span id="razboi-battle-size">0</span></p>
         </section>
 
@@ -58,7 +61,6 @@
         <div class="win-icon">🎉</div>
         <h2 class="section-title" style="text-align: center;">Joc terminat</h2>
         <p id="razboi-over-text" class="turn-info"></p>
-        <p id="razboi-over-room" class="helper-text" style="margin-top: 6px;"></p>
         <div class="win-buttons">
           <button id="razboi-play-again-overlay" class="btn-secondary">Joacă din nou</button>
           <button id="razboi-home-overlay" class="btn-primary">Acasă</button>
@@ -67,7 +69,9 @@
     </div>
   </div>
 
-  <script src="../script.js"></script>
-  <script src="razboi.js"></script>
+  <script src="../script.js?v=12"></script>
+  <script src="sunete.js?v=2"></script>
+  <script src="card-fx.js?v=2"></script>
+  <script src="razboi.js?v=2"></script>
 </body>
 </html>

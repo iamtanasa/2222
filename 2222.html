@@ -2,9 +2,13 @@
 <html lang="ro">
 <head>
     <meta charset="UTF-8">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://nzkihyaifxkfccwgiilp.supabase.co" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>2222</title>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600&display=swap" rel="stylesheet">
     <script src="next-meeting.js"></script>
@@ -18,7 +22,7 @@
         <div class="glass-card">
             <div class="photo-frame" id="frame-container">
                 <div class="photo-inner">
-                    <img id="random-photo" src="" alt="Amintirea noastră" onclick="loadRandomPhoto()" style="cursor: pointer;">
+                    <img id="random-photo" src="" crossorigin="anonymous" decoding="async" alt="Amintirea noastră" onclick="loadRandomPhoto()" style="cursor: pointer;">
                     <div id="no-photo-msg">Aici va apărea o amintire... ❤️</div>
                 </div>
             </div>
@@ -185,7 +189,7 @@
         <button class="meta-toggle" onclick="togglePhotoMeta()">⋯</button>
         
         <button class="nav-btn prev" onclick="changeFullscreenPhoto(-1)">&#10094;</button>
-        <img id="img-viewer" src="" alt="Fullsize amintire">
+        <img id="img-viewer" src="" crossorigin="anonymous" decoding="async" alt="Fullsize amintire">
         <div class="fullscreen-meta">
             <div id="photo-date-label" class="photo-date-label">&nbsp;</div>
             <div class="photo-date-controls">
@@ -199,7 +203,6 @@
     </div>
 
     <script src="script.js"></script>
-    <script src="next-meeting.js"></script>
     <script>
         // Inițializez countdown-ul pentru următoarea întâlnire când pagina se încarcă
         document.addEventListener('DOMContentLoaded', () => {

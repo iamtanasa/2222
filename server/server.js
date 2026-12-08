@@ -3,22 +3,48 @@
 // Extins pentru Spanzuratoarea 2-jucatori si Memory Game 2-jucatori
 
 const http = require('http');
+const https = require('https');
 const WebSocket = require('ws');
 
 const PORT = process.env.PORT || 8080;
 
+// Plasă de siguranță: o eroare neprevăzută într-un joc nu mai oprește tot
+// serverul (și toate celelalte camere). O scriem în log și mergem mai departe.
+process.on('uncaughtException', (err) => {
+  console.error('[SERVER] Eroare neprinsă:', err && err.stack ? err.stack : err);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('[SERVER] Promise respins:', err && err.stack ? err.stack : err);
+});
+
 // HTTP server pentru health-check (Render are nevoie de un endpoint HTTP activ)
 const httpServer = http.createServer((req, res) => {
-  if (req.url === '/health' || req.url === '/') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ status: 'ok', uptime: process.uptime() }));
+  const path = (req.url || '').split('?')[0];
+  if (path === '/health' || path === '/') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    });
+    // HEAD (folosit de monitoare tip UptimeRobot) primește doar antetele.
+    res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ status: 'ok', uptime: process.uptime() }));
   } else {
     res.writeHead(404);
     res.end();
   }
 });
 
-const wss = new WebSocket.Server({ server: httpServer });
+// Conexiunile inactive nu mai țin socket-uri deschise la nesfârșit.
+httpServer.keepAliveTimeout = 65000;
+httpServer.headersTimeout = 66000;
+
+const wss = new WebSocket.Server({
+  server: httpServer,
+  // Mesajele jocurilor au câțiva KB; refuzăm orice e anormal de mare.
+  maxPayload: 64 * 1024,
+  // Fără compresie: pe instanța gratuită (CPU mic) ar adăuga întârziere.
+  perMessageDeflate: false,
+});
 
 // roomCode -> room
 // room = {
@@ -60,7 +86,11 @@ function generateRoomCode() {
 
 function send(ws, payload) {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  ws.send(JSON.stringify(payload));
+  try {
+    ws.send(JSON.stringify(payload));
+  } catch (err) {
+    log('Trimitere eșuată', err.message);
+  }
 }
 
 function validateNumber(value) {
@@ -364,33 +394,104 @@ function findTrianglesPlayer(ws) {
   return null;
 }
 
-function createTrianglesPoints(count = 14, minDist = 0.08) {
-  const points = [];
-  const minDist2 = minDist * minDist;
-  let attempts = 0;
+// ---------------- Generarea punctelor pentru Triunghiuri ----------------
+// Punctele trebuie să acopere uniform toată tabla (până aproape de margini)
+// și să nu stea prea aproape unele de altele. Liniile care trec pe lângă
+// puncte sunt permise – fac parte din farmecul jocului.
+//
+// Pași:
+//  1. grilă cu poziții variate: fiecare punct în celula lui, mutat aleator în ea
+//  2. relaxare: punctele prea apropiate se împing ușor, ca distanțele să se egalizeze
+//  3. din mai multe încercări o păstrăm pe cea cu cele mai bune distanțe
 
-  while (points.length < count && attempts < 5000) {
-    attempts += 1;
-    const x = 0.1 + 0.8 * Math.random();
-    const y = 0.1 + 0.8 * Math.random();
+const TRIANGLES_MARGIN = 0.05; // spațiul liber la margine (din latura tablei)
 
-    let ok = true;
-    for (const p of points) {
-      const dx = p.x - x;
-      const dy = p.y - y;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < minDist2) {
-        ok = false;
-        break;
+function trianglesClamp(v) {
+  return Math.min(1 - TRIANGLES_MARGIN, Math.max(TRIANGLES_MARGIN, v));
+}
+
+function trianglesJitteredLayout(count) {
+  const span = 1 - 2 * TRIANGLES_MARGIN;
+  const cols = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / cols);
+  const cells = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) cells.push({ r, c });
+  }
+  // dacă sunt mai multe celule decât puncte, scoatem câteva la întâmplare
+  while (cells.length > count) cells.splice(Math.floor(Math.random() * cells.length), 1);
+
+  const cw = span / cols;
+  const ch = span / rows;
+  return cells.map(({ r, c }) => ({
+    x: trianglesClamp(TRIANGLES_MARGIN + (c + 0.5 + (Math.random() - 0.5) * 0.8) * cw),
+    y: trianglesClamp(TRIANGLES_MARGIN + (r + 0.5 + (Math.random() - 0.5) * 0.8) * ch),
+  }));
+}
+
+// Punctele mai apropiate decât spațierea ideală se împing ușor unul de altul.
+function trianglesRelax(points, ideal, iterations) {
+  const n = points.length;
+  for (let it = 0; it < iterations; it++) {
+    const moves = points.map(() => ({ x: 0, y: 0 }));
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const dx = points[j].x - points[i].x;
+        const dy = points[j].y - points[i].y;
+        const d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
+        if (d >= ideal) continue;
+        const push = ((ideal - d) / d) * 0.22;
+        moves[i].x -= dx * push;
+        moves[i].y -= dy * push;
+        moves[j].x += dx * push;
+        moves[j].y += dy * push;
       }
     }
+    for (let i = 0; i < n; i++) {
+      points[i].x = trianglesClamp(points[i].x + moves[i].x);
+      points[i].y = trianglesClamp(points[i].y + moves[i].y);
+    }
+  }
+}
 
-    if (ok) {
-      points.push({ x, y });
+function trianglesLayoutScore(points) {
+  const n = points.length;
+  let dmin = Infinity;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      dmin = Math.min(dmin, Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y));
+    }
+  }
+  // cât de bine e acoperită tabla până la margini
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const spread = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+  return dmin * 4 + spread;
+}
+
+function createTrianglesPoints(count = 14) {
+  const span = 1 - 2 * TRIANGLES_MARGIN;
+  const ideal = span / Math.sqrt(count); // spațierea unei grile perfect egale
+
+  let best = null;
+  let bestScore = -Infinity;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const pts = trianglesJitteredLayout(count);
+    trianglesRelax(pts, ideal * 0.92, 30);
+    const score = trianglesLayoutScore(pts);
+    if (score > bestScore) {
+      bestScore = score;
+      best = pts;
     }
   }
 
-  return points;
+  // amestecăm ordinea, ca indexii să nu urmeze grila
+  for (let i = best.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [best[i], best[j]] = [best[j], best[i]];
+  }
+
+  return best.map((p) => ({ x: Math.round(p.x * 10000) / 10000, y: Math.round(p.y * 10000) / 10000 }));
 }
 
 function canonicalEdge(a, b) {
@@ -529,9 +630,9 @@ function broadcastTrianglesState(room) {
 }
 
 function startTrianglesGame(room) {
-  const modeConfig = { easy: { count: 14, minDist: 0.08 }, medium: { count: 20, minDist: 0.065 }, hard: { count: 28, minDist: 0.05 } };
+  const modeConfig = { easy: { count: 14 }, medium: { count: 20 }, hard: { count: 28 } };
   const cfg = modeConfig[room.mode] || modeConfig.easy;
-  room.points = createTrianglesPoints(cfg.count, cfg.minDist);
+  room.points = createTrianglesPoints(cfg.count);
   room.lines = [];
   room.triangles = [];
   room.scores = { p1: 0, p2: 0 };
@@ -582,7 +683,7 @@ function countRemainingTriangleEdges(room) {
   return count;
 }
 
-function endTrianglesGame(room) {
+function endTrianglesGame(room, reason) {
   if (!room || room.status === 'finished') return;
 
   room.status = 'finished';
@@ -607,6 +708,7 @@ function endTrianglesGame(room) {
     send(player.ws, {
       type: 'triangles_game_over',
       winner,
+      reason: reason || 'ended',
       opponentName: opponent ? opponent.name : null,
       yourScore: seatKey === 'p1' ? p1Score : p2Score,
       opponentScore: seatKey === 'p1' ? p2Score : p1Score,
@@ -1325,7 +1427,7 @@ function setupMemoryBoard(room) {
 
 function handleMemoryJoinRoom(ws, roomCode, playerName, mode) {
   if (!roomCode || typeof roomCode !== 'string') {
-    send(ws, { type: 'memory_error', message: 'Cod de camera invalid.' });
+    send(ws, { type: 'memory_error', message: 'Jocul nu a fost gasit. Porneste un joc nou.' });
     return;
   }
   roomCode = roomCode.toUpperCase();
@@ -1373,7 +1475,7 @@ function handleMemoryJoinRoom(ws, roomCode, playerName, mode) {
     return;
   }
 
-  if (room.players.a && room.players.b && room.status !== 'active') {
+  if (room.players.a && room.players.b && room.status !== 'active' && room.status !== 'finished') {
     setupMemoryBoard(room);
   }
 
@@ -1485,7 +1587,7 @@ function handleMemoryFlip(ws, index) {
           room.currentTurn = otherKey;
         }
         broadcastMemoryState(room);
-      }, 1500);
+      }, 2000); // 2 secunde, ca ambii jucători să apuce să vadă cărțile
     }
   }
 }
@@ -1517,7 +1619,7 @@ function handleMacaoCreateRoom(ws) {
 
 function handleMacaoJoinRoom(ws, roomCode, playerName) {
   if (!roomCode || typeof roomCode !== 'string') {
-    send(ws, { type: 'macao_error', message: 'Cod de camera invalid.' });
+    send(ws, { type: 'macao_error', message: 'Jocul nu a fost gasit. Porneste un joc nou.' });
     return;
   }
   roomCode = roomCode.toUpperCase();
@@ -1658,7 +1760,7 @@ function handleRazboiCreateRoom(ws) {
 
 function handleRazboiJoinRoom(ws, roomCode, playerName) {
   if (!roomCode || typeof roomCode !== 'string') {
-    send(ws, { type: 'razboi_error', message: 'Cod de camera invalid.' });
+    send(ws, { type: 'razboi_error', message: 'Jocul nu a fost gasit. Porneste un joc nou.' });
     return;
   }
   roomCode = roomCode.toUpperCase();
@@ -1762,7 +1864,7 @@ function handleTrianglesCreateRoom(ws, mode) {
 
 function handleTrianglesJoinRoom(ws, roomCode, playerName, mode) {
   if (!roomCode || typeof roomCode !== 'string') {
-    send(ws, { type: 'triangles_error', message: 'Cod de camera invalid.' });
+    send(ws, { type: 'triangles_error', message: 'Jocul nu a fost gasit. Porneste un joc nou.' });
     return;
   }
   roomCode = roomCode.toUpperCase();
@@ -1963,7 +2065,7 @@ function handleTrianglesPlay(ws, linesParam) {
   // verificam daca mai exista mutari valide (cel putin 1 linie ramasa; jocul se opreste cand nu mai exista nicio linie noua)
   const remainingEdges = countRemainingTriangleEdges(room);
   if (remainingEdges < 1) {
-    endTrianglesGame(room);
+    endTrianglesGame(room, 'no_moves');
   }
 
   broadcastTrianglesState(room);
@@ -2014,7 +2116,7 @@ function handleHangmanCreateRoom(ws) {
 
 function handleHangmanJoinRoom(ws, roomCode, playerName) {
   if (!roomCode || typeof roomCode !== 'string') {
-    send(ws, { type: 'hangman_error', message: 'Cod de camera invalid.' });
+    send(ws, { type: 'hangman_error', message: 'Jocul nu a fost gasit. Porneste un joc nou.' });
     return;
   }
   roomCode = roomCode.toUpperCase();
@@ -2229,7 +2331,7 @@ function handleHangmanPlayAgain(ws) {
 
 function handleJoinRoom(ws, roomCode, playerName) {
   if (!roomCode || typeof roomCode !== 'string') {
-    send(ws, { type: 'error', message: 'Cod de cameră invalid.' });
+    send(ws, { type: 'error', message: 'Jocul nu a fost găsit. Pornește un joc nou.' });
     return;
   }
   roomCode = roomCode.toUpperCase();
@@ -2269,7 +2371,8 @@ function handleJoinRoom(ws, roomCode, playerName) {
   }
 
   if (room.players.player1 && room.players.player2) {
-    room.status = 'waiting_secrets';
+    // la revenirea cuiva în timpul jocului, jocul continuă de unde a rămas
+    if (room.status === 'waiting' || room.status === 'opponent_left') room.status = 'waiting_secrets';
   } else {
     room.status = 'waiting';
   }
@@ -2393,7 +2496,7 @@ function handleDisconnect(ws) {
 
       send(opponent.ws, {
         type: 'error',
-        message: 'Adversarul a ieșit din joc. Poți crea o cameră nouă.',
+        message: 'Adversarul a ieșit din joc. Poți porni un joc nou.',
       });
       broadcastState(room);
     }
@@ -2424,7 +2527,7 @@ function handleHangmanDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'hangman_error',
-    message: 'Adversarul a iesit din joc. Poti crea o camera noua.',
+    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
   });
   broadcastHangmanState(room);
 }
@@ -2448,7 +2551,7 @@ function handleMemoryDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'memory_error',
-    message: 'Adversarul a iesit din joc. Poti crea o camera noua.',
+    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
   });
   broadcastMemoryState(room);
 }
@@ -2472,7 +2575,7 @@ function handleMacaoDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'macao_error',
-    message: 'Adversarul a iesit din joc. Poti crea o camera noua.',
+    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
   });
   broadcastMacaoState(room);
 }
@@ -2496,7 +2599,7 @@ function handleRazboiDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'razboi_error',
-    message: 'Adversarul a iesit din joc. Poti crea o camera noua.',
+    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
   });
   broadcastRazboiState(room);
 }
@@ -2520,7 +2623,7 @@ function handleTrianglesDisconnect(ws) {
 
   send(opponent.ws, {
     type: 'triangles_error',
-    message: 'Adversarul a iesit din joc. Poti crea o camera noua.',
+    message: 'Adversarul a iesit din joc. Poti porni un joc nou.',
   });
   broadcastTrianglesState(room);
 }
@@ -2566,16 +2669,34 @@ function handleRematch(ws) {
   }
 }
 
-function handleMessage(ws, raw) {
-  let msg;
-  try {
-    msg = JSON.parse(raw.toString());
-  } catch (e) {
+const REJOIN_ROOMS = {
+  join_room: rooms,
+  hangman_join_room: hangmanRooms,
+  memory_join_room: memoryRooms,
+  macao_join_room: macaoRooms,
+  razboi_join_room: razboiRooms,
+  triangles_join_room: trianglesRooms,
+};
+
+function handleMessage(ws, msg) {
+  if (!msg || typeof msg !== 'object') {
     send(ws, { type: 'error', message: 'Mesaj JSON invalid.' });
     return;
   }
 
   const { type } = msg;
+
+  // Revenire într-un joc (butonul „înapoi”, refresh, pagină restaurată de telefon):
+  // dacă jocul nu mai există pentru că ați ieșit amândoi, NU creăm altul gol,
+  // altfel celălalt ar primi o invitație falsă. Pagina se întoarce în lobby.
+  if (msg.rejoin && REJOIN_ROOMS[type]) {
+    const code = typeof msg.roomCode === 'string' ? msg.roomCode.toUpperCase() : '';
+    const map = REJOIN_ROOMS[type];
+    if (!code || !(map.has(code) || map.has(msg.roomCode))) {
+      send(ws, { type: 'room_gone' });
+      return;
+    }
+  }
 
   switch (type) {
     case 'create_room':
@@ -2673,7 +2794,82 @@ function handleMessage(ws, raw) {
   }
 }
 
+// ----------------------- INVITAȚII (fără coduri) -----------------------
+// Fiecare pagină a aplicației deschide o conexiune de „prezență” și spune cine
+// e (presence_hello). Când cineva a pornit un joc și așteaptă singur în cameră,
+// celălalt primește o invitație. Invitațiile se calculează din camerele existente,
+// deci dispar singure când intră al doilea jucător sau când camera se închide.
+const INVITE_GAMES = [
+  { game: 'bulls', map: rooms },
+  { game: 'hangman', map: hangmanRooms },
+  { game: 'memory', map: memoryRooms },
+  { game: 'macao', map: macaoRooms },
+  { game: 'razboi', map: razboiRooms },
+  { game: 'triangles', map: trianglesRooms },
+];
+const presenceClients = new Set();
+
+function normName(name) {
+  return String(name || '').trim().toLowerCase();
+}
+
+function listOpenInvites() {
+  const invites = [];
+  INVITE_GAMES.forEach(({ game, map }) => {
+    map.forEach((room) => {
+      if (!room || room.status !== 'waiting' || !room.players) return;
+      const present = Object.values(room.players).filter(Boolean);
+      if (present.length !== 1) return;
+      const host = present[0];
+      if (!host.ws || host.ws.readyState !== WebSocket.OPEN) return;
+      invites.push({
+        game,
+        roomCode: room.roomCode,
+        from: host.name,
+        mode: room.mode || null,
+      });
+    });
+  });
+  return invites;
+}
+
+function sendInvitesTo(ws, all) {
+  const me = normName(ws.presenceName);
+  const mine = (all || listOpenInvites()).filter((inv) => normName(inv.from) !== me);
+  const sig = JSON.stringify(mine);
+  if (ws.inviteSig === sig) return;
+  ws.inviteSig = sig;
+  send(ws, { type: 'invites', invites: mine });
+}
+
+let invitesScheduled = false;
+function scheduleInvitesUpdate() {
+  if (invitesScheduled || !presenceClients.size) return;
+  invitesScheduled = true;
+  setImmediate(() => {
+    invitesScheduled = false;
+    try {
+      const all = listOpenInvites();
+      presenceClients.forEach((ws) => {
+        if (ws.readyState === WebSocket.OPEN) sendInvitesTo(ws, all);
+        else presenceClients.delete(ws);
+      });
+    } catch (err) {
+      console.error('[SERVER] Eroare la invitații', err && err.stack ? err.stack : err);
+    }
+  });
+}
+
+function handlePresenceHello(ws, name) {
+  ws.presenceName = String(name || '').slice(0, 30);
+  ws.inviteSig = null;
+  presenceClients.add(ws);
+  sendInvitesTo(ws);
+}
+
 const HEARTBEAT_INTERVAL_MS = 25000;
+// Cât așteptăm un jucător deconectat să revină înainte să-l scoatem din joc.
+const RECONECTARE_MS = 30000;
 
 wss.on('connection', (ws) => {
   log('Client conectat');
@@ -2684,23 +2880,57 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('message', (data) => {
-    // Clientul trimite ping JSON pentru keep-alive; raspundem cu pong JSON
+    // Orice mesaj primit înseamnă că clientul e viu.
+    ws.isAlive = true;
+
+    // Parsăm o singură dată (înainte se parsa de două ori fiecare mesaj).
+    let parsed;
     try {
-      const parsed = JSON.parse(data);
-      if (parsed.type === 'ping') {
-        ws.isAlive = true;
-        send(ws, { type: 'pong' });
-        return;
-      }
+      parsed = JSON.parse(data.toString());
     } catch (_) {
-      // nu e JSON valid, continuam normal
+      send(ws, { type: 'error', message: 'Mesaj JSON invalid.' });
+      return;
     }
-    handleMessage(ws, data);
+
+    // Clientul trimite ping JSON pentru keep-alive; raspundem cu pong JSON
+    if (parsed && parsed.type === 'ping') {
+      send(ws, { type: 'pong' });
+      return;
+    }
+
+    if (parsed && parsed.type === 'presence_hello') {
+      handlePresenceHello(ws, parsed.name);
+      return;
+    }
+
+    // O eroare într-un joc afectează doar mesajul respectiv, nu tot serverul.
+    try {
+      handleMessage(ws, parsed);
+    } catch (err) {
+      console.error('[SERVER] Eroare la mesajul', parsed && parsed.type, err && err.stack ? err.stack : err);
+      send(ws, { type: 'error', message: 'A apărut o eroare. Încearcă din nou.' });
+    }
+    // camerele s-ar fi putut schimba (cineva a intrat / a pornit un joc)
+    scheduleInvitesUpdate();
   });
 
   ws.on('close', () => {
     log('Client deconectat');
-    handleDisconnect(ws);
+    presenceClients.delete(ws);
+    scheduleInvitesUpdate();
+    // Nu scoatem jucătorul pe loc: pe telefon conexiunea se închide des pentru
+    // câteva secunde (ieși puțin din aplicație, blochezi ecranul, semnal slab,
+    // refresh). Dacă revine în RECONECTARE_MS, jocul continuă de unde a rămas
+    // (la revenire, jocul îi mută jucătorul pe conexiunea nouă, iar aici nu mai
+    // găsim nimic de scos). Dacă nu revine, celălalt află că a ieșit.
+    setTimeout(() => {
+      try {
+        handleDisconnect(ws);
+      } catch (err) {
+        console.error('[SERVER] Eroare la deconectare', err && err.stack ? err.stack : err);
+      }
+      scheduleInvitesUpdate();
+    }, RECONECTARE_MS);
   });
 
   ws.on('error', (err) => {
@@ -2722,3 +2952,22 @@ setInterval(() => {
 httpServer.listen(PORT, () => {
   log(`WebSocket + HTTP server pornit pe portul ${PORT}`);
 });
+
+// Keep-alive pe Render (planul gratuit adoarme serviciul după 15 minute fără
+// trafic, iar trezirea durează ~1 minut). Serverul își face singur o cerere
+// prin adresa publică la fiecare 10 minute, deci nu mai adoarme.
+// RENDER_EXTERNAL_URL e setată automat de Render; local nu există, deci nu rulează.
+const SELF_URL = process.env.RENDER_EXTERNAL_URL;
+if (SELF_URL) {
+  const SELF_PING_MS = 10 * 60 * 1000;
+  setInterval(() => {
+    try {
+      const req = https.get(`${SELF_URL.replace(/\/$/, '')}/health`, (res) => res.resume());
+      req.setTimeout(15000, () => req.destroy());
+      req.on('error', () => {});
+    } catch (_) {
+      // ignorăm; încercăm din nou la următorul interval
+    }
+  }, SELF_PING_MS).unref();
+  log(`Keep-alive activ către ${SELF_URL}`);
+}

@@ -1,0 +1,15 @@
+# Reguli de cache pentru Netlify.
+# Paginile, CSS-ul și JS-ul rămân pe setarea implicită Netlify (se verifică
+# la fiecare încărcare), ca actualizările să apară imediat.
+
+# Pozele și iconițele: păstrate o zi, apoi reînnoite în fundal fără așteptare.
+/mic/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/icons/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/client/*.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# Service worker-ul trebuie verificat mereu, ca actualizările să fie văzute.
+/service-worker.js
+  Cache-Control: no-cache

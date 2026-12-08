@@ -2,12 +2,16 @@
 <html lang="ro">
 <head>
   <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://nzkihyaifxkfccwgiilp.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Memory Game - Joc</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../style.css" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="../style.css?v=14" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body class="page-entry" data-page="memory-game">
   <div class="bulls-container">
@@ -18,19 +22,16 @@
     <p class="subtitle">Întoarceți pozele și găsiți perechile corecte.</p>
 
     <div class="glass-card bulls-card" id="memory-root">
-      <div class="section">
-        <h2 class="section-title">Camera</h2>
+      <div class="section" id="memory-info-section">
+        <h2 class="section-title">Jucători</h2>
         <p class="status-text" id="memory-status-text">Conectare la server...</p>
-        <p class="room-label">Room: <span id="memory-room-code-display">-</span></p>
         <p class="player-labels">
           Tu: <span id="memory-you-name">-</span><br />
           Adversar: <span id="memory-opponent-name">-</span>
         </p>
-        <p id="memory-mode-label" class="helper-text"></p>
       </div>
 
       <div class="section" id="memory-game-section" style="display:none;">
-        <h2 class="section-title">Tabla de joc</h2>
         <p id="memory-turn-info" class="turn-info"></p>
         <div id="memory-board" class="memory-board"></div>
 
@@ -61,7 +62,9 @@
     </div>
   </div>
 
-  <script src="../script.js"></script>
-  <script src="memory.js"></script>
+  <script src="../script.js?v=12"></script>
+  <script src="sunete.js?v=2"></script>
+  <script src="card-fx.js?v=2"></script>
+  <script src="memory.js?v=2"></script>
 </body>
 </html>

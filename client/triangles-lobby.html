@@ -2,9 +2,13 @@
 <html lang="ro">
 <head>
   <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://nzkihyaifxkfccwgiilp.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Triunghiuri din puncte - Lobby</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../style.css" />
   <link rel="stylesheet" href="style.css" />
@@ -18,7 +22,7 @@
     <p class="subtitle">Desenează linii și formează cât mai multe triunghiuri.</p>
 
     <div class="glass-card bulls-card">
-      <div class="section">
+      <div class="section lobby-name-section">
         <h2 class="section-title">Cine joacă?</h2>
         <input id="triangles-player-name" type="text" placeholder="Ex: Andrei" maxlength="20" />
         
@@ -46,18 +50,7 @@
       </div>
 
       <div class="section">
-        <h2 class="section-title">Creează o cameră</h2>
-        <button id="triangles-create-room" class="btn-primary">Creează camera</button>
-        
-      </div>
-
-      <div class="section">
-        
-        <div class="join-room">
-          <input id="triangles-room-code" type="text" maxlength="4" placeholder="Cod cameră (4 litere)" />
-          <button id="triangles-join-room" class="btn-secondary">Intră în cameră</button>
-        </div>
-        
+        <button id="triangles-create-room" class="btn-primary">Începe jocul</button>
       </div>
 
       <p id="triangles-lobby-status" class="lobby-status"></p>

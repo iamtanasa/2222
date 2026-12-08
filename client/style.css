@@ -86,7 +86,7 @@ body {
 
 .card-back {
   /* folosim spatele rosu al pachetului, fara margini albastre */
-  background-image: url('../server/node_modules/svg-cards/png/2x/back-red.png');
+  background-image: url('cards/back-red.webp');
   background-size: contain;
   background-repeat: no-repeat;
   background-position: center;
@@ -299,6 +299,11 @@ body {
 .triangles-score .player-label {
   display: flex;
   justify-content: space-between;
+}
+
+.triangles-board-wrapper {
+  flex-direction: column;
+  align-items: center;
 }
 
 .triangles-score .score-value {
@@ -1112,4 +1117,710 @@ body {
   .bulls-container {
     max-width: 360px;
   }
+}
+
+/* ---- Macao: evidențierea perechilor ----
+   Pe telefon, cartea atinsă ultima rămâne „hover” și regula de hover de mai sus
+   (mai specifică) ascundea chenarul roșu/galben și ridicarea. Aceste reguli au
+   prioritate mai mare, deci selecția se vede mereu, imediat la atingere. */
+.macao-player-hand .macao-card.macao-card-face.macao-card-selected,
+.macao-player-hand .macao-card.macao-card-face.macao-card-selected:hover,
+.macao-player-hand .macao-card.macao-card-face.macao-card-selected:active {
+  transform: translateY(-12px);
+  z-index: 2;
+}
+
+.macao-player-hand .macao-card.macao-card-face.macao-card-sel-yellow,
+.macao-player-hand .macao-card.macao-card-face.macao-card-sel-yellow:hover,
+.macao-player-hand .macao-card.macao-card-face.macao-card-sel-yellow:active {
+  box-shadow: 0 0 0 4px rgba(255, 199, 50, 1), 0 0 18px rgba(255, 199, 50, 0.75), 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+.macao-player-hand .macao-card.macao-card-face.macao-card-sel-red,
+.macao-player-hand .macao-card.macao-card-face.macao-card-sel-red:hover,
+.macao-player-hand .macao-card.macao-card-face.macao-card-sel-red:active {
+  box-shadow: 0 0 0 4px rgba(230, 50, 50, 1), 0 0 18px rgba(230, 50, 50, 0.75), 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+/* loc deasupra cărților, ca o carte ridicată să nu fie tăiată pe ecrane late */
+.macao-player-hand-wrapper {
+  padding-top: 16px;
+}
+
+/* Cartea apăsată, cât așteptăm răspunsul serverului */
+.macao-player-hand .macao-card.macao-card-face.macao-card-pending {
+  transform: translateY(-8px) scale(0.96);
+  opacity: 0.75;
+}
+
+/* Copia care zboară din pachet / spre talon */
+.macao-card.macao-fly-ghost {
+  position: fixed;
+  margin: 0;
+  z-index: 9999;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* ==================== EFECTE CĂRȚI (card-fx.js) ==================== */
+
+/* Cartea care zboară (cu întoarcere 3D) */
+.cfx-ghost {
+  position: fixed;
+  pointer-events: none;
+  perspective: 900px;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.cfx-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.cfx-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.38);
+}
+
+.cfx-back {
+  transform: rotateY(180deg);
+}
+
+.cfx-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Scântei, confetti, emoji */
+.cfx-particle {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.cfx-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+/* Unda de șoc */
+.cfx-ring {
+  position: fixed;
+  z-index: 9998;
+  border: 3px solid;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* Textul mare care plutește (+2, Război!, Macao!) */
+.cfx-float-text {
+  position: fixed;
+  z-index: 10001;
+  pointer-events: none;
+  white-space: nowrap;
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 700;
+  font-size: 2.1rem;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25), 0 0 18px rgba(255, 255, 255, 0.55);
+  will-change: transform, opacity;
+}
+
+/* Fulgerul colorat pe tot ecranul */
+.cfx-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 9997;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Mesaj scurt de eroare (în loc de alert) */
+.cfx-toast,
+.macao-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  max-width: 90vw;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgba(40, 20, 30, 0.88);
+  color: #fff;
+  font-size: 0.95rem;
+  text-align: center;
+  z-index: 10002;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.cfx-toast.show,
+.macao-toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ---- Macao: talonul ca un teanc de cărți aruncate ---- */
+#macao-top-discard {
+  position: relative;
+  overflow: visible;
+}
+
+#macao-top-discard .macao-discard-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+
+#macao-top-discard .macao-discard-card .card-img {
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* cărțile de dedesubt sunt puțin mai întunecate, ca să iasă în evidență cea de sus */
+#macao-top-discard .macao-discard-card.under .card-img {
+  filter: brightness(0.88);
+}
+
+/* ---- Război: teancul de cărți din runda / războiul curent ---- */
+.razboi-row .card-slot:not(.card-back) {
+  position: relative;
+}
+
+.razboi-row .card-slot:not(.card-back) .razboi-card-reveal {
+  position: absolute;
+  inset: 0;
+}
+
+.razboi-card-reveal.razboi-no-anim {
+  animation: none;
+}
+
+.razboi-card-reveal.razboi-no-anim.razboi-win {
+  animation: razboiWinPulse 0.6s ease forwards;
+}
+
+.razboi-card-reveal.razboi-no-anim.razboi-lose {
+  animation: razboiLoseDim 0.4s ease forwards;
+}
+
+.razboi-deck-info span {
+  display: inline-block;
+}
+
+/* ==================== MEMORY: aspect nou + animații fluide ==================== */
+
+.memory-card {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  cursor: default;
+}
+
+.memory-card.clickable {
+  cursor: pointer;
+}
+
+/* Întoarcerea 3D: mai elastică, doar transform (calculat de placa video).
+   padding-top: 0 anulează o regulă veche din ../style.css (padding-top: 120%)
+   care făcea cartea mai înaltă decât locul ei și o împingea peste scor. */
+.memory-card-inner {
+  padding-top: 0;
+  transition: transform 0.5s cubic-bezier(0.35, 1.45, 0.5, 1);
+  will-change: transform;
+}
+
+/* Spatele cărții (cum stă cu fața în jos): gradient cald + inimioară.
+   Fără backdrop-filter: blur, care costa mult pe telefon la 20+ cărți. */
+.memory-card-front {
+  background:
+    radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.35), transparent 45%),
+    linear-gradient(135deg, #ff9a8b 0%, #ff6a88 55%, #ff99ac 100%);
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.memory-card-front::after {
+  content: '❤';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 2px 6px rgba(160, 30, 70, 0.35);
+}
+
+.memory-card-back {
+  background: #fff;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  font-size: 26px;
+}
+
+/* Când e rândul tău, cărțile pe care le poți întoarce se ridică ușor la atingere */
+.memory-board.memory-your-turn .memory-card.clickable:active .memory-card-inner {
+  transform: scale(0.94);
+}
+
+/* Cine a întors cartea: auriu = tu, roz = adversarul */
+.memory-card.by-you .memory-card-back {
+  box-shadow: 0 0 0 3px #ffd166, 0 0 16px rgba(255, 209, 102, 0.85);
+}
+
+.memory-card.by-opp .memory-card-back {
+  box-shadow: 0 0 0 3px #ff7eb3, 0 0 16px rgba(255, 126, 179, 0.85);
+}
+
+/* Nu a fost pereche: chenar roșu și cutremur, apoi se întorc */
+.memory-card.mismatch {
+  animation: memoryMismatchShake 0.45s ease;
+}
+
+.memory-card.mismatch .memory-card-back {
+  box-shadow: 0 0 0 3px #ff4d4d, 0 0 18px rgba(255, 77, 77, 0.9);
+}
+
+@keyframes memoryMismatchShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px) rotate(-3deg); }
+  40% { transform: translateX(6px) rotate(3deg); }
+  60% { transform: translateX(-4px) rotate(-2deg); }
+  80% { transform: translateX(4px) rotate(2deg); }
+}
+
+/* Perechile găsite: rămân la vedere, cu chenarul celui care le-a găsit.
+   Animația de puls rulează doar o dată, la găsire (înainte rula la fiecare mutare). */
+.memory-card.matched .memory-card-inner {
+  animation: none;
+  transform: rotateY(180deg);
+}
+
+.memory-card.matched.just-matched .memory-card-inner {
+  animation: memoryPairPulse 0.6s ease;
+}
+
+.memory-card.matched .memory-card-back {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.memory-card.matched.found-you .memory-card-back {
+  box-shadow: 0 0 0 3px #ffd166, 0 0 10px rgba(255, 209, 102, 0.55);
+}
+
+.memory-card.matched.found-opp .memory-card-back {
+  box-shadow: 0 0 0 3px #ff7eb3, 0 0 10px rgba(255, 126, 179, 0.55);
+}
+
+/* Tabla „strălucește” discret când e rândul tău */
+.memory-board {
+  border-radius: 16px;
+  transition: box-shadow 0.35s ease;
+}
+
+.memory-board.memory-your-turn {
+  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.55), 0 0 22px rgba(255, 209, 102, 0.35);
+}
+
+.score-value {
+  display: inline-block;
+}
+
+/* ==================== TRIUNGHIURI: aspect nou ==================== */
+
+/* Tabla e desenată pe canvas („cer de noapte”); aici doar rama */
+#triangles-canvas {
+  display: block;
+  background: #05060f;
+  border-radius: 18px;
+  border: 2px solid rgba(190, 200, 255, 0.35);
+  box-shadow: 0 12px 34px rgba(10, 6, 40, 0.55), 0 0 26px rgba(120, 110, 255, 0.18);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Cerul de deasupra tablei: stele care sclipesc + stele căzătoare (doar CSS, pe GPU) */
+.tri-sky {
+  position: relative;
+  display: block;
+  width: fit-content;
+  margin: 0 auto;
+  max-width: 100%;
+  line-height: 0;
+}
+.tri-sky-overlay {
+  position: absolute;
+  inset: 2px;
+  border-radius: 16px;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.tri-twinkle {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 4px 1px rgba(200, 220, 255, 0.8);
+  opacity: 0.15;
+  will-change: opacity;
+  animation: triTwinkle 3s ease-in-out infinite;
+}
+@keyframes triTwinkle {
+  0%, 100% { opacity: 0.12; }
+  50% { opacity: 0.95; }
+}
+.tri-shooting-star {
+  position: absolute;
+  width: 90px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(220, 235, 255, 0.9) 85%, #fff);
+  opacity: 0;
+  transform: rotate(var(--tri-shoot-angle, 155deg)) translateX(0);
+  transform-origin: right center;
+  will-change: transform, opacity;
+  animation: triShoot 11s linear infinite;
+}
+/* Cioburile tablei după impact */
+.tri-shards {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9000;
+  overflow: hidden;
+}
+.tri-shard {
+  position: fixed;
+  will-change: transform, opacity;
+}
+
+/* Asteroidul de la final */
+.tri-asteroid {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 122px;
+  height: 32px;
+  transform-origin: 106px 16px;
+  will-change: transform, opacity;
+}
+.tri-asteroid-trail {
+  position: absolute;
+  left: 0;
+  top: 9px;
+  width: 104px;
+  height: 14px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(255, 90, 30, 0), rgba(255, 120, 40, 0.55) 55%, rgba(255, 220, 140, 0.95));
+  filter: blur(2px);
+}
+.tri-asteroid-glow {
+  position: absolute;
+  left: 86px;
+  top: -4px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 200, 110, 0.9), rgba(255, 110, 40, 0.35) 55%, rgba(255, 80, 20, 0) 72%);
+}
+.tri-asteroid-rock {
+  position: absolute;
+  left: 94px;
+  top: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 46% 54% 42% 58% / 52% 44% 56% 48%;
+  background:
+    radial-gradient(circle at 30% 35%, rgba(0, 0, 0, 0.35) 0 3px, transparent 4px),
+    radial-gradient(circle at 65% 60%, rgba(0, 0, 0, 0.3) 0 4px, transparent 5px),
+    radial-gradient(circle at 60% 25%, rgba(0, 0, 0, 0.25) 0 2px, transparent 3px),
+    radial-gradient(circle at 35% 30%, #a08a78, #5d4a3d 60%, #2e241e);
+  box-shadow: inset -3px -3px 5px rgba(0, 0, 0, 0.5), 0 0 6px rgba(255, 150, 60, 0.8);
+}
+.tri-impact {
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 220, 0.95), rgba(255, 170, 70, 0.7) 30%, rgba(255, 90, 30, 0.3) 55%, rgba(255, 60, 20, 0) 72%);
+  will-change: transform, opacity;
+}
+
+@keyframes triShoot {
+  0%, 90% { opacity: 0; transform: rotate(var(--tri-shoot-angle, 155deg)) translateX(0); }
+  91% { opacity: 1; }
+  97% { opacity: 0.8; }
+  100% { opacity: 0; transform: rotate(var(--tri-shoot-angle, 155deg)) translateX(var(--tri-shoot-len, 260px)); }
+}
+
+/* Scorul: fiecare jucător cu culoarea lui */
+.triangles-score .player-label {
+  --tri-color: 255, 255, 255;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(var(--tri-color), 0.45);
+  transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.triangles-score .tri-name::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border-radius: 3px;
+  transform: rotate(45deg) translateY(-1px);
+  background: rgb(var(--tri-color));
+  box-shadow: 0 0 8px rgba(var(--tri-color), 0.8);
+}
+
+/* Scorul: cei doi jucători pe un singur rând */
+.triangles-score {
+  flex-direction: row;
+  align-items: stretch;
+}
+.triangles-score .player-label {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 7px 8px 9px;
+  font-size: 0.88rem;
+}
+.triangles-score .tri-name::before {
+  width: 10px !important;
+  height: 10px !important;
+  margin-right: 6px !important;
+}
+.triangles-score .tri-name {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+.triangles-score .tri-name > span:not(.tri-bonus) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.triangles-score .score-value {
+  margin-left: 4px;
+}
+
+/* Câte linii mai are de tras, lângă nume */
+.tri-bonus {
+  flex: none;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #1b1030;
+  background: rgb(var(--tri-color));
+  box-shadow: 0 0 10px rgba(var(--tri-color), 0.9);
+}
+.tri-bonus[hidden] {
+  display: none;
+}
+.triangles-score .player-label.tri-has-bonus .tri-name::before {
+  display: none;
+}
+
+/* Cel care e la rând: chenarul lui strălucește, pulsând încet.
+   Strălucirea e un strat separat animat doar prin opacity (ieftin). */
+.triangles-score .player-label::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  border: 2px solid rgba(var(--tri-color), 0.95);
+  box-shadow: 0 0 14px rgba(var(--tri-color), 0.95), 0 0 32px rgba(var(--tri-color), 0.65), 0 0 56px rgba(var(--tri-color), 0.35), inset 0 0 14px rgba(var(--tri-color), 0.45);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.triangles-score .player-label.tri-active {
+  background: rgba(var(--tri-color), 0.3);
+  transform: scale(1.03);
+}
+.triangles-score .player-label.tri-active::after {
+  animation: triTurnGlow 1.6s ease-in-out infinite;
+}
+@keyframes triTurnGlow {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+/* Mutările posibile: discret, sub tablă */
+.tri-moves {
+  margin: 10px 0 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(20, 16, 50, 0.35);
+  border: 1px solid rgba(190, 200, 255, 0.25);
+}
+
+.triangles-score .score-value {
+  display: inline-block;
+  font-size: 1.3rem;
+  color: #fff;
+  text-shadow: 0 0 10px rgba(var(--tri-color), 0.95), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.triangles-score {
+  gap: 0.45rem;
+}
+
+/* Memory: grila se potrivește pe lățimea ecranului — cărți pătrate, centrate,
+   care nu ies din tablă (nici în dreapta, nici peste scor). */
+.memory-board {
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+  max-width: 356px;
+  gap: 12px;
+  padding: 6px;
+  box-sizing: border-box;
+}
+.memory-board .memory-card {
+  width: 100%;
+  max-width: 80px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+
+/* ==================== ECRAN MARE: tablele cresc ==================== */
+html.mod-ecran-mare #triangles-canvas { max-width: none; }
+html.mod-ecran-mare .memory-board {
+    max-width: min(100%, calc(100dvh - 230px), 640px);
+    margin-left: auto;
+    margin-right: auto;
+}
+html.mod-ecran-mare .memory-board .memory-card { max-width: none; }
+
+/* ==================== MASA DE JOC (Macao, Război) ====================
+   Postav verde cu textură fină, lumină caldă de lampă deasupra mesei,
+   ramă de lemn lăcuit cu un filet auriu și linia ovală imprimată pe postav. */
+.glass-card.masa-joc {
+  position: relative;
+  padding: 18px 10px 20px;
+  border-radius: 46px;
+  border: 13px solid transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0.05 0 0 0 0 0 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") padding-box,
+    radial-gradient(ellipse 75% 50% at 50% 40%, rgba(255, 246, 210, 0.16), rgba(255, 246, 210, 0) 70%) padding-box,
+    radial-gradient(ellipse 120% 100% at 50% 45%, #24894f 0%, #1b6e3f 45%, #12512e 80%, #0c3d22 100%) padding-box,
+    repeating-linear-gradient(97deg, rgba(0, 0, 0, 0.1) 0 2px, rgba(255, 255, 255, 0.03) 2px 5px, rgba(0, 0, 0, 0.06) 5px 9px) border-box,
+    linear-gradient(160deg, #8a5330 0%, #4e2a15 28%, #94592f 50%, #4a2612 72%, #7a4423 100%) border-box;
+  box-shadow:
+    inset 0 0 0 2px rgba(222, 186, 104, 0.8),
+    inset 0 0 0 4px rgba(40, 18, 6, 0.55),
+    inset 0 0 46px rgba(0, 0, 0, 0.5),
+    0 0 0 2px #2a1408,
+    0 3px 0 2px #1d0d05,
+    0 20px 40px rgba(40, 10, 0, 0.45);
+}
+/* linia ovală imprimată pe postav */
+.glass-card.masa-joc::before {
+  content: '';
+  position: absolute;
+  inset: 9% 5%;
+  border: 2px solid rgba(240, 214, 140, 0.22);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+}
+.glass-card.masa-joc > .game-main {
+  position: relative;
+  z-index: 1;
+}
+.masa-joc .player-label,
+.masa-joc .macao-info-row,
+.masa-joc .razboi-center-info,
+.masa-joc .razboi-deck-info,
+.masa-joc .pile-count {
+  color: #f4ecd2;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+/* cărțile stau „pe masă”: umbră pe postav */
+.masa-joc .card-slot,
+.masa-joc .macao-card {
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* ==================== MASA ROMÂNEASCĂ (Macao, Război) ====================
+   Masă de lemn cu față de masă albă de in, cu chenar cusut în cruciuliță
+   (romburi roșii și negre, ca pe ie) și o cusătură ovală pe mijloc. */
+.glass-card.masa-joc {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='26'%3E%3Crect x='0' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='2' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='2' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='26' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='26' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='28' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='28' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='30' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='30' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='2' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='10' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='22' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='16' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='18' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='24' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='26' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='14' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='22' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='10' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='0' y='14' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='2' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='30' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='0' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3C/svg%3E") center 7px / 32px 26px repeat-x padding-box,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='26'%3E%3Crect x='0' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='2' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='2' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='26' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='26' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='28' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='28' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='30' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='30' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='2' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='10' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='22' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='16' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='18' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='24' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='26' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='14' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='22' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='10' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='0' y='14' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='2' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='30' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='0' y='12' width='2' height='2' fill='%232a1a1a'/%3E%3C/svg%3E") center calc(100% - 7px) / 32px 26px repeat-x padding-box,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='32'%3E%3Crect x='0' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='2' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='2' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='26' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='26' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='28' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='28' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='30' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='30' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='2' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='16' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='10' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='14' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='16' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='18' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='26' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='16' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='14' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='0' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='14' y='0' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='2' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='30' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='0' width='2' height='2' fill='%232a1a1a'/%3E%3C/svg%3E") 7px center / 26px 32px repeat-y padding-box,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='32'%3E%3Crect x='0' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='0' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='2' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='2' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='4' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='26' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='26' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='28' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='28' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='0' y='30' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='24' y='30' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='2' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='4' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='6' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='8' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='16' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='10' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='6' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='14' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='16' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='18' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='12' y='26' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='8' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='16' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='14' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='14' y='24' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='10' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='16' y='22' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='12' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='18' y='20' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='14' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='20' y='18' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='22' y='16' width='2' height='2' fill='%23b5122b'/%3E%3Crect x='10' y='0' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='14' y='0' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='2' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='30' width='2' height='2' fill='%232a1a1a'/%3E%3Crect x='12' y='0' width='2' height='2' fill='%232a1a1a'/%3E%3C/svg%3E") calc(100% - 7px) center / 26px 32px repeat-y padding-box,
+    repeating-linear-gradient(0deg, rgba(120, 90, 50, 0.06) 0 1px, rgba(0, 0, 0, 0) 1px 3px) padding-box,
+    repeating-linear-gradient(90deg, rgba(120, 90, 50, 0.05) 0 1px, rgba(0, 0, 0, 0) 1px 3px) padding-box,
+    radial-gradient(ellipse 80% 60% at 50% 42%, #fffaf0 0%, #f7f0e1 55%, #e9dcc0 100%) padding-box,
+    repeating-linear-gradient(97deg, rgba(0, 0, 0, 0.1) 0 2px, rgba(255, 255, 255, 0.03) 2px 5px, rgba(0, 0, 0, 0.06) 5px 9px) border-box,
+    linear-gradient(160deg, #8a5330 0%, #4e2a15 28%, #94592f 50%, #4a2612 72%, #7a4423 100%) border-box;
+  padding: 40px 38px 42px;
+  box-shadow:
+    inset 0 0 0 2px rgba(90, 50, 20, 0.35),
+    inset 0 0 30px rgba(120, 80, 30, 0.22),
+    0 0 0 2px #2a1408,
+    0 3px 0 2px #1d0d05,
+    0 20px 40px rgba(40, 10, 0, 0.45);
+}
+/* cusătura ovală de pe mijlocul feței de masă */
+.glass-card.masa-joc::before {
+  inset: 13% 12%;
+  border: 2px dashed rgba(181, 18, 43, 0.35);
+}
+.masa-joc .player-label,
+.masa-joc .macao-info-row,
+.masa-joc .razboi-center-info,
+.masa-joc .razboi-deck-info,
+.masa-joc .pile-count {
+  color: #5a1414;
+  text-shadow: none;
+  font-weight: 600;
+}
+.masa-joc .card-slot,
+.masa-joc .macao-card {
+  box-shadow: 0 4px 10px rgba(70, 40, 10, 0.35);
+}
+.masa-joc #macao-turn-indicator,
+.masa-joc #macao-attack-info,
+.masa-joc .macao-pair-hint,
+.masa-joc #razboi-message,
+.masa-joc .razboi-battle-size {
+  color: #5a1414 !important;
+  text-shadow: none !important;
+}
+/* butoanele de pe masă: roșu de ie, ca să se vadă pe pânza albă */
+.masa-joc .btn-primary,
+.masa-joc .btn-secondary {
+  background: linear-gradient(180deg, #c8203a, #9e0f25) !important;
+  color: #fff !important;
+  border: none !important;
+  box-shadow: 0 4px 12px rgba(120, 10, 30, 0.35) !important;
 }

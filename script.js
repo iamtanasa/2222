@@ -72,9 +72,6 @@ window.addEventListener('pageshow', (event) => {
             .register('/service-worker.js', { scope: '/', updateViaCache: 'none' })
             .then((reg) => {
                 reg.update();
-                navigator.serviceWorker.ready.then((r) => {
-                    if (r.active) r.active.postMessage('start-keep-alive');
-                });
             })
             .catch((err) => console.warn('Service worker:', err));
     });
@@ -86,6 +83,23 @@ window.addEventListener('pageshow', (event) => {
         navigator.serviceWorker.getRegistration().then((reg) => { if (reg) reg.update(); }).catch(() => {});
         verificaVersiuneNoua();
     });
+})();
+
+// ==========================================
+// 0.2 TREZIREA SERVERULUI DE JOCURI (RENDER)
+// ==========================================
+// Serverul gratuit de pe Render poate dormi; trezirea durează până la un minut.
+// Îl „strigăm” imediat ce se deschide orice pagină, ca până ajungi la jocuri
+// să fie deja treaz. Cel mult o dată la 5 minute, ca să nu facem cereri inutile.
+(function () {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return;
+    const CHEIE = 'render-trezit-la';
+    let ultima = 0;
+    try { ultima = Number(sessionStorage.getItem(CHEIE)) || 0; } catch (_) {}
+    if (Date.now() - ultima < 5 * 60 * 1000) return;
+    try { sessionStorage.setItem(CHEIE, String(Date.now())); } catch (_) {}
+    fetch('https://two222-h9x4.onrender.com/health', { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
 })();
 
 // ==========================================
@@ -643,7 +657,19 @@ document.addEventListener('DOMContentLoaded', () => {
 // 2. ANIMAȚIA CU ELEMENTE CARE CAD
 // ==========================================
 
+// Paginile de joc nu au emoji care cad: jocul primește tot procesorul.
+const PAGINI_FARA_ANIMATIE = [
+    'game', 'hangman-game', 'macao-game', 'memory-game', 'razboi-game',
+    'triangles-game', 'slots', 'wheel-game', 'pop-balloon'
+];
+const MAX_ELEMENTE_CAZATOARE = 14;
+let elementeCazatoareActive = 0;
+
 function createFallingElement() {
+    // Fila ascunsă: nu adunăm elemente care ar porni toate odată la revenire.
+    if (document.hidden) return;
+    if (elementeCazatoareActive >= MAX_ELEMENTE_CAZATOARE) return;
+    elementeCazatoareActive++;
     const element = document.createElement('div');
     element.className = 'falling-element';
     const items = ['❤️', '💖', '🍺', '🍓', '✨'];
@@ -654,11 +680,19 @@ function createFallingElement() {
     const duration = Math.random() * 3 + 4;
     element.style.animationDuration = duration + 's';
     document.body.appendChild(element);
-    setTimeout(() => { element.remove(); }, duration * 1000);
+    setTimeout(() => { element.remove(); elementeCazatoareActive--; }, duration * 1000);
 }
 
 const isMobileDevice = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-setInterval(createFallingElement, isMobileDevice ? 600 : 350);
+(function () {
+    const pagina = document.body && document.body.dataset.page;
+    const estePuzzle = !!document.getElementById('puzzle-pieces');
+    // Nu ținem cont de setarea „mișcare redusă” a sistemului: pe Windows cu
+    // „Efecte de animație” oprite (sau pe telefoane cu animațiile reduse) ar
+    // ascunde emoji-urile peste tot, iar ele fac parte din site.
+    if (PAGINI_FARA_ANIMATIE.includes(pagina) || estePuzzle) return;
+    setInterval(createFallingElement, isMobileDevice ? 700 : 400);
+})();
 
 // ==========================================
 // 3. COUNTER RELAȚIE (PAGINA 2222)
@@ -683,108 +717,243 @@ if (document.getElementById('counter')) {
 
 const photoInput = document.getElementById('photo-input');
 
-if (photoInput) {
-    photoInput.onchange = async function(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        // Comprimăm imaginea înainte de upload (pentru spațiu și viteză)
-        let uploadBlob = file;
-        let uploadName = file.name;
-
-        try {
-            const maxSize = 1000; // latura maximă în pixeli (mai mică pentru economie de spațiu)
-            const quality = 0.5;  // calitate JPEG mai mică pentru fișiere mai mici
-            const compressed = await compressImage(file, maxSize, quality);
-            if (compressed) {
-                uploadBlob = compressed;
-                const baseName = file.name.replace(/\.[^.]+$/, '');
-                uploadName = baseName + '-compressed.jpg';
+// ---------- Data reală a pozei (din telefon) ----------
+// Pozele făcute cu telefonul au în ele data la care au fost făcute (EXIF).
+// O citim din fișierul original, înainte de comprimare (comprimarea o șterge).
+async function citesteDataPozei(file) {
+    try {
+        const buf = await file.slice(0, 256 * 1024).arrayBuffer();
+        const v = new DataView(buf);
+        if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return null; // nu e JPEG
+        let off = 2;
+        while (off + 4 <= v.byteLength) {
+            const marker = v.getUint16(off);
+            const len = v.getUint16(off + 2);
+            if (marker === 0xFFE1 && off + 10 <= v.byteLength &&
+                v.getUint32(off + 4) === 0x45786966) { // "Exif"
+                return dataDinExif(v, off + 10);
             }
-        } catch (err) {
-            console.error('Nu am reușit să comprim poza, încarc originalul.', err);
+            if ((marker & 0xFF00) !== 0xFF00 || marker === 0xFFDA) break;
+            off += 2 + len;
         }
+    } catch (_) {}
+    return null;
+}
 
-        // Creează un nume unic pentru fișier
-        const fileName = `${Date.now()}-${uploadName}`;
-
-        // 1. Încarcă fișierul în Storage Bucket 'amintiri'
-        const { data: storageData, error: storageError } = await _supabase.storage
-            .from('amintiri')
-            .upload(fileName, uploadBlob, { contentType: 'image/jpeg' });
-
-        if (storageError) {
-            alert("Eroare la încărcare fișier: " + storageError.message);
-            return;
+function dataDinExif(v, tiff) {
+    const le = v.getUint16(tiff) === 0x4949;
+    const u16 = (o) => v.getUint16(o, le);
+    const u32 = (o) => v.getUint32(o, le);
+    const text = (o, n) => {
+        let t = '';
+        for (let i = 0; i < n && o + i < v.byteLength; i++) {
+            const c = v.getUint8(o + i);
+            if (!c) break;
+            t += String.fromCharCode(c);
         }
-
-        // 2. Obține URL-ul public
-        const { data: urlData } = _supabase.storage
-            .from('amintiri')
-            .getPublicUrl(fileName);
-        
-        const publicUrl = urlData.publicUrl;
-
-        // 3. Inserează URL-ul în tabelul 'poze'
-        const { error: dbError } = await _supabase
-            .from('Poze')
-            .insert([{ url: publicUrl }]);
-
-        if (!dbError) {
-            showPhoto(publicUrl); // Afișează poza în rama principală
-            photoInput.value = ""; // Resetăm input-ul
-        } else {
-            alert("Eroare bază de date: " + dbError.message);
+        return t;
+    };
+    const citesteIFD = (start) => {
+        const tags = {};
+        if (start + 2 > v.byteLength) return tags;
+        const n = u16(start);
+        for (let i = 0; i < n; i++) {
+            const e = start + 2 + i * 12;
+            if (e + 12 > v.byteLength) break;
+            const tag = u16(e);
+            const count = u32(e + 4);
+            const valOff = e + 8;
+            if (tag === 0x8769) tags.exif = tiff + u32(valOff);
+            else if (tag === 0x9003 || tag === 0x9004 || tag === 0x0132) tags[tag] = text(tiff + u32(valOff), Math.min(count, 20));
         }
+        return tags;
+    };
+    const ifd0 = citesteIFD(tiff + u32(tiff + 4));
+    const exif = ifd0.exif ? citesteIFD(ifd0.exif) : {};
+    const brut = exif[0x9003] || exif[0x9004] || ifd0[0x0132];
+    const m = brut && /^(\d{4}):(\d{2}):(\d{2})/.exec(brut);
+    if (!m) return null;
+    const an = +m[1], luna = +m[2], zi = +m[3];
+    if (an < 1990 || an > 2100 || luna < 1 || luna > 12 || zi < 1 || zi > 31) return null;
+    return `${m[1]}-${m[2]}-${m[3]}`;
+}
+
+function dataLocala(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Data pozei: din EXIF; altfel data fișierului din telefon (pe Android e data pozei),
+// dar numai dacă nu e chiar „acum” (pe iPhone data fișierului e momentul alegerii).
+async function dataPozei(file) {
+    const exif = await citesteDataPozei(file);
+    if (exif) return exif;
+    if (file.lastModified && Date.now() - file.lastModified > 5 * 60 * 1000) {
+        return dataLocala(new Date(file.lastModified));
+    }
+    return null;
+}
+
+// ---------- Miniaturi pentru galerie ----------
+// În grilă arătăm o miniatură mică (~20 KB) în loc de poza întreagă, ca galeria
+// să se deschidă repede și să nu sacadeze pe telefoane mai slabe.
+const POZE_PREFIX = '/object/public/amintiri/';
+
+function caleDinUrl(url) {
+    const i = (url || '').indexOf(POZE_PREFIX);
+    return i === -1 ? null : url.slice(i + POZE_PREFIX.length);
+}
+
+// Miniaturile stau în folderul „mini/”. (În „thumbs/” au rămas câteva făcute
+// greșit, turtite și neclare; nu le mai folosim și le ștergem când le refacem.)
+const MINI = 'mini/';
+const MINI_VECHI = 'thumbs/';
+
+function miniaturaUrl(url) {
+    const i = (url || '').indexOf(POZE_PREFIX);
+    if (i === -1) return url;
+    return url.slice(0, i + POZE_PREFIX.length) + MINI + url.slice(i + POZE_PREFIX.length);
+}
+
+async function incarcaImagine(sursa) {
+    // createImageBitmap decodează fără să blocheze pagina și ține cont de rotirea pozei
+    if (typeof createImageBitmap === 'function' && sursa instanceof Blob) {
+        try { return await createImageBitmap(sursa, { imageOrientation: 'from-image' }); } catch (_) {}
+    }
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = sursa instanceof Blob ? URL.createObjectURL(sursa) : sursa;
+        img.onload = () => { if (sursa instanceof Blob) URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = (e) => { if (sursa instanceof Blob) URL.revokeObjectURL(url); reject(e); };
+        img.src = url;
+    });
+}
+
+// Redimensionează: `latura` e latura cea mai mare (poza) sau cea mai mică (miniatura)
+function redimensioneaza(img, latura, dupaLaturaMica, calitate) {
+    // dimensiunea REALĂ a pozei (la <img> din pagină, .width e mărimea de pe ecran)
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const ref = dupaLaturaMica ? Math.min(w, h) : Math.max(w, h);
+    const k = ref > latura ? latura / ref : 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * k));
+    canvas.height = Math.max(1, Math.round(h * k));
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', calitate));
+}
+
+const CACHE_POZE = { cacheControl: '31536000', contentType: 'image/jpeg' };
+
+async function incarcaOPoza(file) {
+    const data = await dataPozei(file);
+
+    let poza = file;
+    let miniatura = null;
+    try {
+        const img = await incarcaImagine(file);
+        poza = (await redimensioneaza(img, 1280, false, 0.72)) || file;
+        miniatura = await redimensioneaza(img, 400, true, 0.78);
+        if (img.close) img.close();
+    } catch (err) {
+        console.error('Nu am reușit să comprim poza, încarc originalul.', err);
+    }
+
+    const nume = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const { error: storageError } = await _supabase.storage.from('amintiri').upload(nume, poza, CACHE_POZE);
+    if (storageError) throw new Error('Eroare la încărcare fișier: ' + storageError.message);
+    if (miniatura) {
+        // dacă miniatura nu merge, galeria folosește poza mare
+        await _supabase.storage.from('amintiri').upload(MINI + nume, miniatura, CACHE_POZE).catch(() => {});
+    }
+
+    const { data: urlData } = _supabase.storage.from('amintiri').getPublicUrl(nume);
+    const rand = { url: urlData.publicUrl };
+    if (data) rand.photo_date = data;
+    const { error: dbError } = await _supabase.from('Poze').insert([rand]);
+    if (dbError) throw new Error('Eroare bază de date: ' + dbError.message);
+    return urlData.publicUrl;
+}
+
+if (photoInput) {
+    photoInput.multiple = true; // poți alege mai multe poze deodată
+    const eticheta = document.querySelector('label[for="photo-input"]');
+    const textInitial = eticheta ? eticheta.textContent : '';
+
+    photoInput.onchange = async function (e) {
+        const fisiere = Array.from(e.target.files || []);
+        if (!fisiere.length) return;
+        photoInput.disabled = true;
+        let ultima = null;
+        const erori = [];
+        for (let i = 0; i < fisiere.length; i++) {
+            if (eticheta) {
+                eticheta.textContent = fisiere.length > 1
+                    ? `⏳ Se încarcă ${i + 1} din ${fisiere.length}...`
+                    : '⏳ Se încarcă...';
+            }
+            try {
+                ultima = await incarcaOPoza(fisiere[i]);
+            } catch (err) {
+                erori.push(err.message || String(err));
+            }
+        }
+        photoInput.value = '';
+        photoInput.disabled = false;
+        if (eticheta) eticheta.textContent = textInitial;
+        if (ultima) showPhoto(ultima);
+        if (erori.length) alert(erori.join('\n'));
     };
 }
 
-// Funcție helper pentru comprimarea imaginilor în browser folosind canvas
+// Folosită și în alte pagini: comprimă o poză (null dacă e deja mică)
 async function compressImage(file, maxSize, quality) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
+    const img = await incarcaImagine(file);
+    if (Math.max(img.width, img.height) <= maxSize) {
+        if (img.close) img.close();
+        return null;
+    }
+    const blob = await redimensioneaza(img, maxSize, false, quality);
+    if (img.close) img.close();
+    return blob;
+}
 
-        reader.onload = (event) => {
-            const img = new Image();
+// Pozele vechi n-au miniatură: o facem o singură dată, pe rând, în fundal,
+// după ce poza mare s-a afișat. Data viitoare galeria folosește miniatura.
+const miniaturiDeFacut = [];
+let facemMiniatura = false;
+let miniaturiOprite = false;
 
-            img.onload = () => {
-                let { width, height } = img;
+function cereMiniatura(img, url) {
+    if (miniaturiOprite || miniaturiDeFacut.some((x) => x.url === url)) return;
+    miniaturiDeFacut.push({ img, url });
+    if (!facemMiniatura) urmatoareaMiniatura();
+}
 
-                // Dacă imaginea este deja mică, nu o mai modificăm
-                const longestSide = Math.max(width, height);
-                if (longestSide <= maxSize) {
-                    resolve(null);
-                    return;
-                }
-
-                const scale = maxSize / longestSide;
-                width = Math.round(width * scale);
-                height = Math.round(height * scale);
-
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
-                const ctx = canvas.getContext('2d');
-
-                ctx.drawImage(img, 0, 0, width, height);
-
-                canvas.toBlob(
-                    (blob) => {
-                        if (blob) resolve(blob);
-                        else resolve(null);
-                    },
-                    'image/jpeg',
-                    quality
-                );
-            };
-
-            img.onerror = (err) => reject(err);
-            img.src = event.target.result;
-        };
-
-        reader.onerror = (err) => reject(err);
-        reader.readAsDataURL(file);
-    });
+async function urmatoareaMiniatura() {
+    const job = miniaturiDeFacut.shift();
+    if (!job || miniaturiOprite) { facemMiniatura = false; return; }
+    facemMiniatura = true;
+    try {
+        const cale = caleDinUrl(job.url);
+        // doar din poza mare, încărcată complet (altfel miniatura ar ieși greșită)
+        const ok = job.img.complete && job.img.naturalWidth > 0 && !job.img.src.includes('/' + MINI);
+        const blob = cale && ok ? await redimensioneaza(job.img, 400, true, 0.78) : null;
+        if (blob) {
+            const caleReala = decodeURIComponent(cale);
+            const { error } = await _supabase.storage
+                .from('amintiri')
+                .upload(MINI + caleReala, blob, CACHE_POZE);
+            if (error && !/exist|duplicate/i.test(error.message || '')) miniaturiOprite = true;
+            // miniatura veche, greșită (dacă există)
+            _supabase.storage.from('amintiri').remove([MINI_VECHI + caleReala]).catch(() => {});
+        }
+    } catch (_) {
+        miniaturiOprite = true;
+    }
+    // o pauză mică între ele, ca telefonul să rămână fluid
+    setTimeout(urmatoareaMiniatura, 400);
 }
 
 // Afișează o poză random din Cloud la intrarea pe site
@@ -830,13 +999,27 @@ if (document.getElementById('random-photo')) {
 // 5. GALERIE & FULLSCREEN (SUPABASE VERSION)
 // ==========================================
 
+// Cât e deschisă galeria sau o poză mare, pagina din spate nu se mai derulează
+function actualizeazaBlocareScroll() {
+    const deschis = ['gallery-modal', 'fullscreen-modal'].some((id) => {
+        const el = document.getElementById(id);
+        return el && el.style.display && el.style.display !== 'none';
+    });
+    document.documentElement.classList.toggle('modal-deschis', deschis);
+}
+
 async function openGallery() {
+    const modal = document.getElementById('gallery-modal');
+    // fereastra apare imediat; pozele vin în ea pe măsură ce se încarcă
+    modal.style.display = 'block';
+    modal.scrollTop = 0;
+    actualizeazaBlocareScroll();
     await renderGallery();
-    document.getElementById('gallery-modal').style.display = 'block';
 }
 
 function closeGallery() {
     document.getElementById('gallery-modal').style.display = 'none';
+    actualizeazaBlocareScroll();
 }
 
 async function renderGallery() {
@@ -907,10 +1090,26 @@ async function renderGallery() {
 
         const div = document.createElement('div');
         div.className = 'gallery-item';
-        div.innerHTML = `
-            <img src="${item.url}" onclick="openFullscreen(${index})">
-            <button class="btn-delete" onclick="deletePhoto(${item.id}, '${item.url}')">🗑️</button>
-        `;
+        const img = document.createElement('img');
+        img.crossOrigin = 'anonymous';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.alt = '';
+        img.src = miniaturaUrl(item.url);
+        img.addEventListener('click', () => openFullscreen(index));
+        // poză veche fără miniatură: arătăm poza mare și facem miniatura pentru data viitoare
+        img.addEventListener('error', () => {
+            if (img.dataset.mare) return;
+            img.dataset.mare = '1';
+            img.addEventListener('load', () => cereMiniatura(img, item.url), { once: true });
+            img.src = item.url;
+        });
+        const del = document.createElement('button');
+        del.className = 'btn-delete';
+        del.textContent = '🗑️';
+        del.addEventListener('click', () => deletePhoto(item.id, item.url));
+        div.appendChild(img);
+        div.appendChild(del);
 
         group.items.push(div);
     });
@@ -944,10 +1143,13 @@ async function deletePhoto(id, url) {
                 return;
             }
 
-            // Ștergere fișier din Storage
+            // Ștergere fișier din Storage (și miniatura, dacă există)
             const { error: storageError } = await _supabase.storage
                 .from('amintiri')
-                .remove([filePath]);
+                .remove([filePath, MINI + filePath, MINI_VECHI + filePath]);
+            if ('caches' in window) {
+                caches.open(CACHE_POZE_SW).then((c) => { c.delete(url); c.delete(miniaturaUrl(url)); }).catch(() => {});
+            }
 
             if (storageError) {
                 console.error("Eroare stergere fisier:", storageError.message);
@@ -976,17 +1178,57 @@ async function deletePhoto(id, url) {
 
 
 
+const CACHE_POZE_SW = 'poze-amintiri-v1';
+const pozePreincarcate = new Map();
+
+// Pozele de lângă cea deschisă se încarcă din timp, ca trecerea să fie instantă
+function preincarcaVecinii() {
+    const n = allPhotosData.length;
+    if (!n) return;
+    [1, -1, 2].forEach((pas) => {
+        const item = allPhotosData[(currentPhotoIndex + pas + n) % n];
+        if (!item || pozePreincarcate.has(item.url)) return;
+        const im = new Image();
+        im.crossOrigin = 'anonymous';
+        im.decoding = 'async';
+        im.src = item.url;
+        pozePreincarcate.set(item.url, im);
+        if (pozePreincarcate.size > 12) pozePreincarcate.delete(pozePreincarcate.keys().next().value);
+    });
+}
+
+function arataInViewer(url) {
+    const viewer = document.getElementById('img-viewer');
+    if (!viewer) return;
+    viewer.crossOrigin = 'anonymous';
+    viewer.decoding = 'async';
+    // cât se încarcă poza mare, arătăm miniatura (e deja în cache din grilă)
+    const mare = new Image();
+    mare.crossOrigin = 'anonymous';
+    mare.src = url;
+    if (mare.complete && mare.naturalWidth) {
+        viewer.src = url;
+    } else {
+        viewer.src = miniaturaUrl(url);
+        viewer.onerror = () => { viewer.onerror = null; viewer.src = url; };
+        mare.onload = () => { if (allPhotosData[currentPhotoIndex] && allPhotosData[currentPhotoIndex].url === url) viewer.src = url; };
+    }
+    preincarcaVecinii();
+}
+
 function openFullscreen(index) {
     currentPhotoIndex = index;
     if (allPhotosData.length > 0) {
-        document.getElementById('img-viewer').src = allPhotosData[index].url;
+        arataInViewer(allPhotosData[index].url);
         updateFullscreenMeta();
         document.getElementById('fullscreen-modal').style.display = 'flex';
+        actualizeazaBlocareScroll();
     }
 }
 
 function closeFullscreen() {
     document.getElementById('fullscreen-modal').style.display = 'none';
+    actualizeazaBlocareScroll();
     const meta = document.querySelector('.fullscreen-meta');
     if (meta) meta.classList.remove('visible');
 }
@@ -999,7 +1241,7 @@ function changeFullscreenPhoto(direction) {
     if (currentPhotoIndex >= allPhotosData.length) currentPhotoIndex = 0;
     if (currentPhotoIndex < 0) currentPhotoIndex = allPhotosData.length - 1;
 
-    document.getElementById('img-viewer').src = allPhotosData[currentPhotoIndex].url;
+    arataInViewer(allPhotosData[currentPhotoIndex].url);
     updateFullscreenMeta();
 }
 
@@ -1131,9 +1373,304 @@ async function savePhotoDate() {
     const newIndex = allPhotosData.findIndex((p) => p.id === data.id);
     if (newIndex !== -1) {
         currentPhotoIndex = newIndex;
-        document.getElementById('img-viewer').src = data.url;
+        arataInViewer(data.url);
         updateFullscreenMeta();
     }
 
     alert('Data pozei a fost salvată. 💾');
 }
+// ==========================================
+// REVENIREA ÎNTR-UN JOC PĂRĂSIT
+// ==========================================
+// Dacă pagina unui joc se deschide din nou după ce ai ieșit din el (butonul
+// „înapoi” al telefonului, refresh, pagină restaurată), îi spunem serverului că e
+// o revenire. Dacă jocul nu mai există (ați ieșit amândoi), serverul nu face unul
+// nou (care ar trimite o invitație falsă celuilalt), iar noi mergem în lobby.
+(function () {
+    const LOBBY = {
+        'game.html': 'index.html',
+        'hangman-game.html': 'hangman-index.html',
+        'memory-game.html': 'memory-index.html',
+        'macao-game.html': 'macao-lobby.html',
+        'razboi-game.html': 'razboi-lobby.html',
+        'triangles-game.html': 'triangles-lobby.html',
+    };
+    const pagina = window.location.pathname.split('/').pop();
+    const joc = (new URLSearchParams(window.location.search).get('room') || '').toUpperCase();
+    if (!joc || !LOBBY[pagina] || typeof WebSocket === 'undefined') return;
+    const CHEIE = 'jocuri-parasite';
+    const citeste = () => { try { return JSON.parse(sessionStorage.getItem(CHEIE) || '[]'); } catch (_) { return []; } };
+    window.addEventListener('pagehide', () => {
+        try {
+            const lista = citeste().filter((c) => c !== joc);
+            lista.push(joc);
+            sessionStorage.setItem(CHEIE, JSON.stringify(lista.slice(-30)));
+        } catch (_) {}
+    });
+    const trimite = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+        if (typeof data === 'string' && data.indexOf('join_room') !== -1 && citeste().indexOf(joc) !== -1) {
+            try {
+                const m = JSON.parse(data);
+                if (/join_room$/.test(m.type) && String(m.roomCode || '').toUpperCase() === joc) {
+                    m.rejoin = true;
+                    data = JSON.stringify(m);
+                }
+            } catch (_) {}
+        }
+        if (!this._revenireAscultata) {
+            this._revenireAscultata = true;
+            this.addEventListener('message', (ev) => {
+                if (typeof ev.data === 'string' && ev.data.indexOf('"room_gone"') !== -1) {
+                    window.location.replace(LOBBY[pagina]);
+                }
+            });
+        }
+        return trimite.call(this, data);
+    };
+})();
+
+// ==========================================
+// ECRAN MARE ÎN JOCURI
+// ==========================================
+// Un buton în colțul din dreapta-sus al fiecărui joc: trece pe ecran complet (unde
+// browserul permite) și ascunde titlul/iconița, ca jocul să ocupe tot ecranul.
+// Pe iPhone, unde Safari nu dă ecran complet paginilor, rămâne doar modul „ecran mare”.
+(function () {
+    const JOCURI = ['game.html', 'hangman-game.html', 'memory-game.html', 'macao-game.html', 'razboi-game.html', 'triangles-game.html'];
+    const pagina = window.location.pathname.split('/').pop();
+    if (JOCURI.indexOf(pagina) === -1) return;
+    const root = document.documentElement;
+    const ICON_MARE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const ICON_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const elementFS = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    let buton = null;
+
+    function anuntaRedimensionare() {
+        // jocurile care își calculează mărimea la „resize” (ex: tabla de la Triunghiuri)
+        requestAnimationFrame(() => requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))));
+        setTimeout(() => window.dispatchEvent(new Event('resize')), 350);
+    }
+    function seteazaMod(activ) {
+        root.classList.toggle('mod-ecran-mare', activ);
+        if (buton) {
+            buton.innerHTML = activ ? ICON_MIC : ICON_MARE;
+            buton.setAttribute('aria-label', activ ? 'Ieși din ecran mare' : 'Ecran mare');
+            buton.title = activ ? 'Ieși din ecran mare' : 'Ecran mare';
+        }
+        anuntaRedimensionare();
+    }
+    function comuta() {
+        const activ = !root.classList.contains('mod-ecran-mare');
+        seteazaMod(activ);
+        try {
+            if (activ && !elementFS()) {
+                const cere = root.requestFullscreen || root.webkitRequestFullscreen;
+                if (cere) {
+                    const r = cere.call(root, { navigationUI: 'hide' });
+                    if (r && r.catch) r.catch(() => {});
+                }
+            } else if (!activ && elementFS()) {
+                const iesi = document.exitFullscreen || document.webkitExitFullscreen;
+                if (iesi) {
+                    const r = iesi.call(document);
+                    if (r && r.catch) r.catch(() => {});
+                }
+            }
+        } catch (_) {}
+    }
+    // dacă ieși din ecran complet cu gestul/butonul telefonului, ieșim și din modul mare
+    const laSchimbare = () => { if (!elementFS() && root.classList.contains('mod-ecran-mare')) seteazaMod(false); };
+    document.addEventListener('fullscreenchange', laSchimbare);
+    document.addEventListener('webkitfullscreenchange', laSchimbare);
+
+    function adaugaButon() {
+        const cont = document.querySelector('.bulls-container');
+        if (!cont || cont.querySelector('.btn-ecran-mare')) return;
+        buton = document.createElement('button');
+        buton.type = 'button';
+        buton.className = 'btn-ecran-mare';
+        buton.addEventListener('click', comuta);
+        cont.appendChild(buton);
+        seteazaMod(root.classList.contains('mod-ecran-mare'));
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', adaugaButon);
+    else adaugaButon();
+})();
+
+// ==========================================
+// INVITAȚII LA JOCURI (fără coduri de cameră)
+// ==========================================
+// Fiecare pagină se conectează la serverul de jocuri și spune cine e. Când celălalt
+// pornește un joc și te așteaptă, apare un pop-up: „Andrei te așteaptă la Macao”.
+// Apeși „Intră” și ajungi direct în joc, lângă el.
+(function () {
+    const JOCURI = {
+        bulls: { nume: 'Bulls & Cows', emoji: '🐂', pagina: 'game.html', lobby: 'index.html' },
+        hangman: { nume: 'Spânzurătoarea', emoji: '🪢', pagina: 'hangman-game.html', lobby: 'hangman-index.html' },
+        memory: { nume: 'Memory', emoji: '🧠', pagina: 'memory-game.html', lobby: 'memory-index.html' },
+        macao: { nume: 'Macao', emoji: '🃏', pagina: 'macao-game.html', lobby: 'macao-lobby.html' },
+        razboi: { nume: 'Război', emoji: '⚔️', pagina: 'razboi-game.html', lobby: 'razboi-lobby.html' },
+        triangles: { nume: 'Triunghiuri', emoji: '🔺', pagina: 'triangles-game.html', lobby: 'triangles-lobby.html' },
+    };
+    const MODURI = { easy: 'Ușor', medium: 'Mediu', hard: 'Greu' };
+    const CHEIE_REFUZATE = 'invitatii-refuzate';
+
+    if (typeof WebSocket === 'undefined') return;
+    if (localStorage.getItem('berea_auth_ok') !== '1') return;
+    const numeBrut = localStorage.getItem('berea_username');
+    if (!numeBrut) return;
+    const numeleMeu = numeBrut.charAt(0).toUpperCase() + numeBrut.slice(1);
+
+    const caleaPaginii = window.location.pathname;
+    const inClient = caleaPaginii.includes('/client/');
+    const fisier = caleaPaginii.split('/').pop() || 'index.html';
+    const cameraCurenta = (new URLSearchParams(window.location.search).get('room') || '').toUpperCase();
+
+    function adresaServer() {
+        const host = window.location.hostname;
+        const local = host === 'localhost' || host === '127.0.0.1' ||
+            /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+        if (!local) return 'wss://two222-h9x4.onrender.com';
+        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        return `${protocol}://${host || 'localhost'}:8080`;
+    }
+
+    function refuzate() {
+        try { return JSON.parse(sessionStorage.getItem(CHEIE_REFUZATE) || '[]'); } catch (_) { return []; }
+    }
+    function refuza(cod) {
+        const lista = refuzate().filter((c) => c !== cod).concat(cod).slice(-20);
+        try { sessionStorage.setItem(CHEIE_REFUZATE, JSON.stringify(lista)); } catch (_) {}
+    }
+
+    function linkJoc(inv) {
+        const joc = JOCURI[inv.game];
+        const params = new URLSearchParams({ room: inv.roomCode, player: numeleMeu });
+        if (inv.mode) params.set('mode', inv.mode);
+        return `${inClient ? '' : 'client/'}${joc.pagina}?${params.toString()}`;
+    }
+
+    let popup = null;
+    let invitatiaAfisata = null;
+
+    function inchidePopup() {
+        if (!popup) return;
+        const el = popup;
+        popup = null;
+        invitatiaAfisata = null;
+        el.classList.remove('invite-visible');
+        setTimeout(() => el.remove(), 300);
+    }
+
+    function aratePopup(inv) {
+        const joc = JOCURI[inv.game];
+        if (invitatiaAfisata && invitatiaAfisata.roomCode === inv.roomCode) return;
+        if (popup) { popup.remove(); popup = null; }
+        invitatiaAfisata = inv;
+
+        const de = String(inv.from || 'Cineva');
+        const cine = de.charAt(0).toUpperCase() + de.slice(1);
+        const mod = inv.mode && MODURI[inv.mode] ? ` · ${MODURI[inv.mode]}` : '';
+
+        popup = document.createElement('div');
+        popup.className = 'invite-overlay';
+        popup.innerHTML = `
+            <div class="invite-card" role="dialog" aria-live="assertive">
+                <div class="invite-emoji">${joc.emoji}</div>
+                <p class="invite-title"></p>
+                <p class="invite-game"></p>
+                <div class="invite-buttons">
+                    <button type="button" class="invite-later">Nu acum</button>
+                    <button type="button" class="invite-join">Intră în joc</button>
+                </div>
+            </div>`;
+        popup.querySelector('.invite-title').textContent = `${cine} te așteaptă să jucați! 💌`;
+        popup.querySelector('.invite-game').textContent = `${joc.nume}${mod}`;
+        popup.querySelector('.invite-join').addEventListener('click', () => {
+            const link = linkJoc(inv);
+            inchidePopup();
+            if (typeof navigateTo === 'function') navigateTo(link);
+            else window.location.href = link;
+        });
+        popup.querySelector('.invite-later').addEventListener('click', () => {
+            refuza(inv.roomCode);
+            inchidePopup();
+        });
+        document.body.appendChild(popup);
+        requestAnimationFrame(() => popup && popup.classList.add('invite-visible'));
+        if (navigator.vibrate) { try { navigator.vibrate([60, 40, 60]); } catch (_) {} }
+    }
+
+    function primesteInvitatii(lista) {
+        const refuz = refuzate();
+        const potrivite = (lista || []).filter((inv) => {
+            const joc = JOCURI[inv.game];
+            if (!joc || !inv.roomCode) return false;
+            // ești deja în camera asta
+            if (cameraCurenta && cameraCurenta === inv.roomCode) return false;
+            // pe pagina jocului respectiv invitația apare mereu, chiar dacă ai zis „Nu acum”
+            const peLobby = inClient && fisier === joc.lobby;
+            return peLobby || !refuz.includes(inv.roomCode);
+        });
+        if (!potrivite.length) { inchidePopup(); return; }
+        // cea mai nouă invitație
+        aratePopup(potrivite[potrivite.length - 1]);
+    }
+
+    let socket = null;
+    let pauza = 2000;
+    let reconectare = null;
+
+    function conecteaza() {
+        if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
+        try { socket = new WebSocket(adresaServer()); } catch (_) { return programeaza(); }
+        socket.onopen = () => {
+            pauza = 2000;
+            socket.send(JSON.stringify({ type: 'presence_hello', name: numeleMeu }));
+        };
+        socket.onmessage = (ev) => {
+            let msg;
+            try { msg = JSON.parse(ev.data); } catch (_) { return; }
+            if (msg && msg.type === 'invites') primesteInvitatii(msg.invites);
+        };
+        socket.onclose = () => { socket = null; programeaza(); };
+        socket.onerror = () => {};
+    }
+    function programeaza() {
+        if (reconectare || document.hidden) return;
+        reconectare = setTimeout(() => { reconectare = null; conecteaza(); }, pauza);
+        pauza = Math.min(pauza * 2, 30000);
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) { pauza = 2000; conecteaza(); }
+    });
+    // la plecarea de pe pagină închidem conexiunea; la revenirea cu „Înapoi” o refacem
+    window.addEventListener('pagehide', () => {
+        const s = socket;
+        socket = null;
+        if (reconectare) { clearTimeout(reconectare); reconectare = null; }
+        if (s) { s.onclose = null; try { s.close(); } catch (_) {} }
+    });
+    window.addEventListener('pageshow', (e) => {
+        if (e.persisted) { pauza = 2000; conecteaza(); }
+    });
+    // ping ușor, ca serverul și rețeaua să nu închidă conexiunea
+    setInterval(() => {
+        if (socket && socket.readyState === WebSocket.OPEN && !document.hidden) {
+            socket.send(JSON.stringify({ type: 'ping' }));
+        }
+    }, 25000);
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', conecteaza);
+    else conecteaza();
+})();
+
+// Lobby-urile jocurilor: numele se completează din login, deci „Cine joacă?”
+// rămâne ascuns. Doar dacă numele lipsește, secțiunea apare ca să-l scrii.
+window.addEventListener('load', () => {
+    document.querySelectorAll('.lobby-name-section').forEach((sec) => {
+        const input = sec.querySelector('input');
+        if (input && !input.value.trim()) sec.classList.add('lobby-name-needed');
+    });
+});

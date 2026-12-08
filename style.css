@@ -36,7 +36,7 @@ html {
     background-color: #000;
     background: linear-gradient(-45deg, #ff7e5f, #feb47b, #ff6b81, #ffb703);
     background-size: 400% 400%;
-    animation: warmGradientBg 15s ease infinite;
+    background-position: 0% 50%;
 
     /* Bara de scroll clasică ocupă ~15px din lățimea paginii. Conținutul se
        centrează în ce rămâne, așa că pare împins spre stânga. O ascundem:
@@ -62,17 +62,42 @@ body {
     position: relative;
     padding: 20px 0;                /* puțin spațiu sus/jos pe mobil */
     
-    /* Fundal cu gradient animat în culori calde */
-    background-color: #000;
+    /* Fundalul animat e desenat de body::before / body::after, mai jos */
+    background: transparent;
+}
+
+/* Fundal cu gradient animat în culori calde.
+   Înainte se anima background-position pe html și body, ceea ce redesena tot
+   ecranul la fiecare cadru (plus toate panourile cu blur de deasupra) și
+   făcea telefonul să sacadeze. Acum sunt două straturi fixe, desenate o singură
+   dată, între care se face o tranziție de opacitate. Opacitatea o calculează
+   placa video, deci procesorul rămâne liber pentru pagină și jocuri. */
+body::before,
+body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
     background: linear-gradient(-45deg, #ff7e5f, #feb47b, #ff6b81, #ffb703);
     background-size: 400% 400%;
-    animation: warmGradientBg 15s ease infinite;
+}
+
+body::before {
+    background-position: 0% 50%;
+}
+
+body::after {
+    background-position: 100% 50%;
+    opacity: 0;
+    will-change: opacity;
+    animation: warmGradientBg 15s ease-in-out infinite;
 }
 
 @keyframes warmGradientBg {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
+    0% { opacity: 0; }
+    50% { opacity: 1; }
+    100% { opacity: 0; }
 }
 
 /* Elementele care cad (Inimi, Beri, Căpșuni) */
@@ -82,6 +107,8 @@ body {
     z-index: 1;
     pointer-events: none;
     animation: fall linear forwards;
+    will-change: transform, opacity;
+    contain: layout style;
 }
 
 @keyframes fall {
@@ -1403,8 +1430,18 @@ button:active {
     z-index: 100;
     left: 0; top: 0;
     width: 100%; height: 100%;
-    background-color: rgba(0, 0, 0, 0.8);
-    backdrop-filter: blur(8px);
+    /* fără blur în spate: pe telefoanele slabe blur-ul face derularea sacadată */
+    background-color: rgba(0, 0, 0, 0.86);
+    /* fereastra însăși se derulează; derularea nu mai trece la pagina din spate */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Cât e deschisă o fereastră, pagina din spate stă pe loc */
+html.modal-deschis,
+html.modal-deschis body {
+    overflow: hidden;
 }
 
 .modal-content {
@@ -1412,8 +1449,6 @@ button:active {
     padding: 20px;
     width: 90%;
     max-width: 600px;
-    max-height: 80vh;
-    overflow-y: auto;
     border-radius: 30px;
     position: relative;
     border: 1px solid rgba(255, 255, 255, 0.3);
@@ -1427,6 +1462,21 @@ button:active {
     font-weight: bold;
     cursor: pointer;
     z-index: 101;
+}
+
+/* Butonul de închidere al galeriei rămâne vizibil sus cât derulezi */
+#gallery-modal .close-modal {
+    position: sticky;
+    top: 0;
+    float: right;
+    margin: -10px -6px 0 0;
+    line-height: 1;
+}
+
+/* Lunile din afara ecranului nu se desenează până nu ajungi la ele */
+.gallery-month-block {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 420px;
 }
 
 /* --- GRID GALERIE --- */
@@ -1452,21 +1502,21 @@ button:active {
 
 .btn-delete {
     position: absolute;
-    top: 6px;
-    right: 6px;
-    background: rgba(0, 0, 0, 0.45);
+    top: 4px;
+    right: 4px;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.5);
     color: #ffb3b3;
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 999px;
-    width: 30px;
-    height: 30px;
-    font-size: 16px;
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+    line-height: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
     transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
@@ -3864,3 +3914,181 @@ button:active {
 @media (max-width: 360px) {
     .letter-envelope { transform: scale(0.9); }
 }
+/* ==========================================
+   POP-UP INVITAȚIE LA JOC
+   ========================================== */
+.invite-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(40, 10, 40, 0.45);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.invite-overlay.invite-visible {
+  opacity: 1;
+}
+.invite-card {
+  width: min(340px, 100%);
+  padding: 22px 20px 18px;
+  border-radius: 24px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(150deg, #ff8fab 0%, #ff6b9a 45%, #c86dd7 100%);
+  box-shadow: 0 18px 50px rgba(80, 10, 60, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  transform: translateY(24px) scale(0.92);
+  transition: transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.invite-visible .invite-card {
+  transform: translateY(0) scale(1);
+}
+.invite-emoji {
+  font-size: 3rem;
+  line-height: 1.1;
+  animation: inviteWiggle 1.6s ease-in-out infinite;
+}
+@keyframes inviteWiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-10deg) scale(1.08); }
+  50% { transform: rotate(8deg) scale(1.04); }
+  75% { transform: rotate(-4deg) scale(1.06); }
+}
+.invite-title {
+  margin: 10px 0 4px;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.invite-game {
+  margin: 0 0 16px;
+  font-size: 0.95rem;
+  opacity: 0.92;
+}
+.invite-buttons {
+  display: flex;
+  gap: 10px;
+}
+.invite-buttons button {
+  flex: 1;
+  padding: 12px 10px;
+  border: none;
+  border-radius: 14px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.invite-later {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.22);
+}
+.invite-join {
+  color: #d63a7a;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(120, 20, 70, 0.3);
+}
+
+/* Numele vine din login: secțiunea „Cine joacă?” apare doar dacă lipsește */
+.lobby-name-section {
+  display: none;
+}
+.lobby-name-section.lobby-name-needed {
+  display: block;
+}
+
+/* ==================== ECRAN MARE ÎN JOCURI ==================== */
+.btn-ecran-mare {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 20;
+    width: 38px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.15);
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+.btn-ecran-mare:hover { background: rgba(255, 255, 255, 0.25); }
+.btn-ecran-mare:active { transform: scale(0.92); }
+@media (min-width: 768px) {
+    .btn-ecran-mare { top: 20px; right: 20px; width: 42px; height: 38px; }
+}
+
+/* În modul mare: fără iconiță, titlu și subtitlu fix; jocul ocupă toată lățimea */
+html.mod-ecran-mare,
+html.mod-ecran-mare body { min-height: 100%; }
+html.mod-ecran-mare .bulls-container {
+    width: 100%;
+    max-width: min(100vw, 980px);
+    padding: 52px 8px 16px;
+    box-sizing: border-box;
+}
+html.mod-ecran-mare .bulls-container > .bulls-icon,
+html.mod-ecran-mare .bulls-container > h1,
+html.mod-ecran-mare .bulls-container > .subtitle:not([id]),
+html.mod-ecran-mare .bulls-container > .subtitle:empty {
+    display: none;
+}
+html.mod-ecran-mare .bulls-container > .back-button { top: 12px; left: 12px; }
+html.mod-ecran-mare .btn-ecran-mare { top: 12px; right: 12px; }
+html.mod-ecran-mare .glass-card {
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+/* Telefon ținut orizontal: ecranul e scund, așa că în jocuri ascundem singuri
+   iconița și titlul (ca la „ecran mare”), ca jocul să înceapă imediat sus. */
+@media (orientation: landscape) and (max-height: 520px) {
+    body[data-page$="game"] .bulls-container > .bulls-icon,
+    body[data-page$="game"] .bulls-container > h1,
+    body[data-page$="game"] .bulls-container > .subtitle:not([id]),
+    body[data-page$="game"] .bulls-container > .subtitle:empty {
+        display: none;
+    }
+    body[data-page$="game"] .bulls-container {
+        width: 100%;
+        max-width: min(100vw, 980px);
+        padding: 52px 8px 16px;
+        box-sizing: border-box;
+    }
+}
+
+/* Butonul de sunet, lângă „ecran mare” */
+.btn-sunet {
+    position: absolute;
+    top: 12px;
+    right: 58px;
+    z-index: 20;
+    width: 38px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.15);
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+.btn-sunet:hover { background: rgba(255, 255, 255, 0.25); }
+.btn-sunet:active { transform: scale(0.92); }
+.btn-sunet.oprit { opacity: 0.65; }
+@media (min-width: 768px) {
+    .btn-sunet { top: 20px; right: 70px; width: 42px; height: 38px; }
+}
+html.mod-ecran-mare .btn-sunet { top: 12px; right: 58px; }

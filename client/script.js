@@ -33,7 +33,9 @@ let _bcPingInterval = null;
 
 function wsUrl() {
   const host = window.location.hostname;
-  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  // Local (calculator sau telefon în aceeași rețea Wi-Fi): serverul pornit pe calculator
+  const isLocal = host === 'localhost' || host === '127.0.0.1' ||
+    /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
 
   // În producție folosim serverul de pe Render
   if (!isLocal) {
@@ -179,8 +181,6 @@ function handleServerMessage(message) {
 function initLobby() {
   const nameInput = document.getElementById('player-name');
   const createBtn = document.getElementById('create-room-btn-lobby');
-  const joinBtn = document.getElementById('join-room-btn-lobby');
-  const roomInput = document.getElementById('room-code-input');
 
    // Dacă suntem logați, completăm automat numele
   const user = bcGetLoggedInUser();
@@ -200,24 +200,8 @@ function initLobby() {
       await connectWebSocket();
       sendMessage({ type: 'create_room' });
       const lobbyStatus = document.getElementById('lobby-status');
-      if (lobbyStatus) lobbyStatus.textContent = 'Se generează camera...';
+      if (lobbyStatus) lobbyStatus.textContent = 'Pornim jocul...';
     } catch (_) {}
-  });
-
-  joinBtn.addEventListener('click', () => {
-    const name = (nameInput.value || '').trim();
-    const code = (roomInput.value || '').trim().toUpperCase();
-
-    if (!name) {
-      alert('Te rog să introduci un nume.');
-      return;
-    }
-    if (code.length !== 4) {
-      alert('Codul camerei trebuie să aibă 4 litere.');
-      return;
-    }
-
-    window.location.href = `game.html?room=${code}&player=${encodeURIComponent(name)}`;
   });
 }
 
@@ -230,7 +214,7 @@ function initGame() {
   currentRoomCode = (params.get('room') || '').toUpperCase();
   currentPlayerName = params.get('player') || 'Anonim';
 
-  document.getElementById('room-code-display').textContent = currentRoomCode || '-';
+  { const rd = document.getElementById('room-code-display'); if (rd) rd.textContent = currentRoomCode || '-'; }
   document.getElementById('you-name').textContent = currentPlayerName;
 
   connectWebSocket()
@@ -290,8 +274,8 @@ function applyGameState(state) {
 
   switch (state.status) {
     case 'waiting':
-      statusText = 'Așteptăm să intre și adversarul în cameră.';
-      turnText = 'Spune-i partenerului codul camerei.';
+      statusText = 'Așteptăm să intre și celălalt în joc 💌';
+      turnText = '';
       break;
     case 'waiting_secrets':
       statusText = 'Așteptăm numerele secrete de la ambii jucători.';
@@ -734,3 +718,21 @@ function triggerConfetti() {
     container.appendChild(piece);
   }
 }
+
+// Când pleci de pe pagină, browserul o poate păstra în memorie (pentru „Înapoi”)
+// cu conexiunea încă deschisă; serverul ar crede că încă ești în joc și celălalt
+// ar primi invitații vechi. Închidem conexiunea la plecare și o refacem la revenire.
+window.addEventListener('pagehide', () => {
+  const s = socket;
+  socket = null;
+  if (s) {
+    s.onclose = null;
+    s.onerror = null;
+    try { s.close(); } catch (_) {}
+  }
+});
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  const r = connectWebSocket();
+  if (r && typeof r.catch === 'function') r.catch(() => {});
+});

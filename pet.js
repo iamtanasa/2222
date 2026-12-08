@@ -446,6 +446,8 @@ function petRenderGallery() {
     div.className = 'pet-gallery-item';
 
     const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
     img.src = `mic/${i}.jpeg`;
     img.alt = `Poză ${i}`;
 

@@ -2,12 +2,16 @@
 <html lang="ro">
 <head>
   <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://nzkihyaifxkfccwgiilp.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Bulls &amp; Cows - Joc</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../style.css" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="../style.css?v=14" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body class="page-entry" data-page="game">
   <div class="bulls-container">
@@ -19,9 +23,8 @@
 
     <div class="glass-card bulls-card" id="game-root">
       <div class="section">
-        <h2 class="section-title">Camera</h2>
+        <h2 class="section-title">Jucători</h2>
         <p class="status-text" id="status-text">Conectare la server...</p>
-        <p class="room-label">Room: <span id="room-code-display">-</span></p>
         <p class="player-labels">
           Tu: <span id="you-name">-</span><br/>
           Adversar: <span id="opponent-name">-</span>
@@ -106,7 +109,7 @@
   </div>
 
   <!-- Script global cu login + recordWin + efecte vizuale -->
-  <script src="../script.js"></script>
+  <script src="../script.js?v=12"></script>
   <!-- Scriptul specific pentru Bulls & Cows (jocul efectiv) -->
   <script src="script.js"></script>
 </body>

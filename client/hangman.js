@@ -32,7 +32,9 @@ function hgFormatPlayerName(name) {
 
 function hangmanWsUrl() {
   const host = window.location.hostname;
-  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  // Local (calculator sau telefon în aceeași rețea Wi-Fi): serverul pornit pe calculator
+  const isLocal = host === 'localhost' || host === '127.0.0.1' ||
+    /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
 
   // În producție folosim același server WebSocket de pe Render
   if (!isLocal) {
@@ -178,8 +180,6 @@ function handleHangmanMessage(msg) {
 function initHangmanLobby() {
   const nameInput = document.getElementById('hangman-player-name');
   const createBtn = document.getElementById('hangman-create-room');
-  const joinBtn = document.getElementById('hangman-join-room');
-  const roomInput = document.getElementById('hangman-room-code');
 
   // Completăm automat numele dacă utilizatorul este logat
   const user = hgGetLoggedInUser();
@@ -198,22 +198,8 @@ function initHangmanLobby() {
       await hangmanConnect();
       hangmanSend({ type: 'hangman_create_room' });
       const st = document.getElementById('hangman-lobby-status');
-      if (st) st.textContent = 'Se genereaza camera...';
+      if (st) st.textContent = 'Pornim jocul...';
     } catch (_) {}
-  });
-
-  joinBtn.addEventListener('click', async () => {
-    const name = (nameInput.value || '').trim();
-    const code = (roomInput.value || '').trim().toUpperCase();
-    if (!name) {
-      alert('Te rog sa introduci un nume.');
-      return;
-    }
-    if (code.length !== 4) {
-      alert('Codul camerei trebuie sa aiba 4 litere.');
-      return;
-    }
-    window.location.href = `hangman-game.html?room=${code}&player=${encodeURIComponent(name)}`;
   });
 }
 
@@ -224,8 +210,8 @@ function initHangmanGame() {
   hangmanRoomCode = (params.get('room') || '').toUpperCase();
   hangmanPlayerName = params.get('player') || 'Anonim';
 
-  document.getElementById('hangman-room-code-display').textContent = hangmanRoomCode || '-';
-  document.getElementById('hangman-you-name').textContent = hangmanPlayerName;
+  { const rd = document.getElementById('hangman-room-code-display'); if (rd) rd.textContent = hangmanRoomCode || '-'; }
+  { const yn = document.getElementById('hangman-you-name'); if (yn) yn.textContent = hangmanPlayerName; }
 
   hangmanConnect()
     .then(() => {
@@ -243,6 +229,10 @@ function initHangmanGame() {
 
   if (setWordBtn) {
     setWordBtn.addEventListener('click', onHangmanSetWord);
+  }
+  const wordInput = document.getElementById('hangman-secret-word');
+  if (wordInput) {
+    wordInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') onHangmanSetWord(); });
   }
   if (playAgainBtn) {
     playAgainBtn.addEventListener('click', () => {
@@ -269,122 +259,129 @@ function applyHangmanState(state) {
   const gameSection = document.getElementById('hangman-game-section');
   const overSection = document.getElementById('hangman-over-section');
   const turnInfo = document.getElementById('hangman-turn-info');
-  const figure = document.getElementById('hangman-figure');
   const letterGrid = document.getElementById('hangman-letter-grid');
-  const letterHelper = document.querySelector('#hangman-game-section .helper-text');
-  const headImg = document.querySelector('.hangman-head-img');
-  const rescueWalker = document.getElementById('hangman-rescue-walker');
+  const infoSection = document.getElementById('hangman-info-section');
+  const prevState = hangmanLastScene;
 
-  if (opponentEl) opponentEl.textContent = state.opponentName || 'Asteptam adversarul';
+  if (opponentEl) opponentEl.textContent = state.opponentName || '';
 
+  // un singur mesaj scurt, diferit pentru cel care alege și cel care ghicește
+  const isSetter = hangmanRole === 'setter';
+  const other = state.opponentName || 'celălalt';
   let statusText = '';
-  let turnText = '';
-
+  let askWord = false;
   switch (state.status) {
     case 'waiting':
-      statusText = 'Asteptam sa intre si adversarul in camera.';
-      turnText = 'Spune-i partenerului codul camerei.';
+      if (isSetter && !state.secretWordSet) { statusText = 'Alege cuvântul secret'; askWord = true; }
+      else statusText = 'Așteptăm să intre și celălalt 💌';
       break;
     case 'waiting_word':
-      statusText = 'Alege cuvantul secret.';
-      turnText =
-        hangmanRole === 'setter'
-          ? 'Scrie si confirma cuvantul tau secret.'
-          : 'Asteptam ca adversarul sa aleaga cuvantul.';
-      break;
-    case 'active':
-      statusText = 'Joc in desfasurare.';
-      if (hangmanRole === 'guesser') {
-        turnText = 'Este randul tau: apasa pe litere pentru a ghici.';
-      } else {
-        turnText = 'Adversarul ghiceste cuvantul tau. Urmareste spanzuratoarea.';
-      }
-      break;
-    case 'finished':
-      statusText = 'Joc terminat.';
+      if (isSetter) { statusText = `Alege cuvântul pe care îl ghicește ${other}`; askWord = true; }
+      else statusText = `${other} alege cuvântul`;
       break;
     case 'opponent_left':
-      statusText = 'Adversarul a parasit jocul.';
+      statusText = `${other} a ieșit din joc.`;
       break;
     default:
-      statusText = 'Stare necunoscuta.';
+      statusText = '';
   }
-
+  // propoziția începe mereu cu literă mare (ex: „Celălalt a ieșit din joc.”)
+  if (statusText) statusText = statusText.charAt(0).toUpperCase() + statusText.slice(1);
   if (statusEl) statusEl.textContent = statusText;
-  if (turnInfo) turnInfo.textContent = turnText;
+  if (roleInfo) roleInfo.textContent = '';
+  if (turnInfo) turnInfo.textContent = '';
 
-  if (roleInfo) {
-    if (state.role === 'setter') {
-      roleInfo.textContent =
-        'Tu esti "gazda" acestei camere: alegi cuvantul, iar adversarul il ghiceste.';
-    } else if (state.role === 'guesser') {
-      roleInfo.textContent =
-        'Tu esti jucatorul care ghiceste cuvantul. Incearca sa nu ajungi in spanzuratoare!';
-    } else {
-      roleInfo.textContent = '';
+  // în timpul jocului rămân doar scena, cuvântul și tastatura
+  if (infoSection) {
+    infoSection.style.display = statusText ? '' : 'none';
+    infoSection.classList.toggle('hg-setup-wait', !askWord && state.status !== 'opponent_left');
+  }
+  if (wordSection) {
+    const wasHidden = wordSection.style.display === 'none';
+    wordSection.style.display = askWord ? '' : 'none';
+    if (askWord && wasHidden) {
+      const inp = document.getElementById('hangman-secret-word');
+      if (inp) { inp.value = ''; setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (_) {} }, 50); }
     }
   }
 
-  // daca nu suntem intr-o stare de final, resetam animatia de "salvare"
-  if (figure && state.status !== 'finished' && state.status !== 'opponent_left') {
-    const rope = figure.querySelector('.gallow-rope');
-    const manGroup = figure.querySelector('.man-group');
-    if (rope) rope.classList.remove('rope-hidden');
-    if (manGroup) {
-      manGroup.classList.remove('man-hidden');
-      manGroup.classList.remove('man-walk-away');
-    }
-    if (rescueWalker) {
-      rescueWalker.classList.remove('rescue-walk-in', 'rescue-walk-away');
-      // revenim la pozitia de start in stanga
-      rescueWalker.style.display = '';
-    }
-  }
-
-  // alegem ce imagine de cap sa afisam, in functie de headVariant trimis de server
-  if (headImg) {
-    const variant = typeof state.headVariant === 'number' ? state.headVariant : 0;
-    const desiredSrc = variant === 1 ? 'hangman-head2.png' : 'hangman-head.png';
-    if (headImg.getAttribute('src') !== desiredSrc) {
-      headImg.setAttribute('src', desiredSrc);
-    }
-  }
-
-  if (wordSection && gameSection && overSection) {
-    if (state.status === 'waiting' || state.status === 'waiting_word') {
-      wordSection.style.display = 'block';
-      gameSection.style.display = 'none';
-      overSection.style.display = 'none';
-    } else if (state.status === 'active') {
-      wordSection.style.display = hangmanRole === 'setter' && !state.secretWordSet ? 'block' : 'none';
+  if (gameSection && overSection) {
+    if (state.status === 'active') {
       gameSection.style.display = 'block';
       overSection.style.display = 'none';
     } else if (state.status === 'finished') {
-      wordSection.style.display = 'none';
       gameSection.style.display = 'block';
       overSection.style.display = 'block';
     } else if (state.status === 'opponent_left') {
-      wordSection.style.display = 'none';
       gameSection.style.display = 'none';
       overSection.style.display = 'block';
+    } else {
+      gameSection.style.display = 'none';
+      overSection.style.display = 'none';
     }
   }
 
   // tastatura A-Z trebuie sa apara doar la jucatorul care ghiceste
   if (letterGrid) {
     const shouldShowKeyboard = state.status === 'active' && hangmanRole === 'guesser';
-    letterGrid.style.display = shouldShowKeyboard ? 'grid' : 'none';
-  }
-  if (letterHelper) {
-    const shouldShowText = state.status === 'active' && hangmanRole === 'guesser';
-    letterHelper.style.display = shouldShowText ? 'block' : 'none';
+    letterGrid.style.display = shouldShowKeyboard ? 'flex' : 'none';
   }
 
   // actualizam afisarea cuvantului si a literelor
   renderHangmanWord(state.maskedWord || '', state.secretWordVisible || false);
   renderHangmanLetters(state);
-  if (figure) {
-    figure.setAttribute('data-wrong', String(state.wrongGuesses || 0));
+  hgSyncScene(state, prevState);
+}
+
+// ---------------------------------------------------------------- SCENA
+// Cine e spânzurat și cine vine să-l salveze: cel care ghicește îl salvează
+// pe celălalt (când ghicește Georgiana, e spânzurat Andrei, și invers).
+let hangmanLastScene = null;
+let hangmanPendingEnd = null; // 'win' | 'lose', primit înainte de starea finală
+
+function hgPeople(state) {
+  const me = state.youName || hangmanPlayerName || '';
+  const other = state.opponentName || '';
+  const guesserName = state.role === 'guesser' ? me : other;
+  const setterName = state.role === 'guesser' ? other : me;
+  const variant = typeof state.headVariant === 'number' ? state.headVariant : 0;
+  const S = window.HangmanScene;
+  return {
+    hanged: { name: setterName, head: S.headFor(setterName, variant) },
+    rescuer: { name: guesserName, head: S.headFor(guesserName, variant === 1 ? 0 : 1) },
+  };
+}
+
+function hgSyncScene(state, prev) {
+  const S = window.HangmanScene;
+  const box = document.getElementById('hangman-scene');
+  if (!S || !box) return;
+  S.mount(box);
+  const shown = (state.maskedWord || '').replace(/[_\s]/g, '').length;
+  hangmanLastScene = { status: state.status, wrong: state.wrongGuesses || 0, role: state.role, shown };
+
+  if (state.status === 'waiting' || state.status === 'opponent_left') return;
+  const people = hgPeople(state);
+  const wrong = state.wrongGuesses || 0;
+  const newGame = !prev || prev.status === 'finished' && state.status !== 'finished' ||
+    wrong < prev.wrong || prev.role !== state.role || !S.samePeople(S.people, people);
+
+  if (newGame || !S.people) {
+    hangmanPendingEnd = state.status === 'finished' ? hangmanPendingEnd : null;
+    // la reîncărcare în mijlocul jocului, părțile deja tăiate stau direct pe jos
+    S.reset(people, state.status === 'finished' && !hangmanPendingEnd ? wrong : (prev && !newGame ? prev.wrong : wrong));
+    if (state.status === 'finished' && !hangmanPendingEnd) return;
+  }
+  // sunete pentru litera ghicită: corectă sau greșită (Moartea vine după)
+  if (!newGame && prev && prev.status === 'active' && window.Sunet && (state.status === 'active' || state.status === 'finished')) {
+    if (wrong > prev.wrong) Sunet.play('gresit');
+    else if (shown > (prev.shown || 0)) Sunet.play('corect');
+  }
+  if (wrong > S.cuts) S.setCuts(wrong);
+  if (state.status === 'finished' && hangmanPendingEnd) {
+    if (hangmanPendingEnd === 'win') S.win();
+    else S.lose();
+    hangmanPendingEnd = null;
   }
 }
 
@@ -422,31 +419,37 @@ function buildLetterGrid() {
   const grid = document.getElementById('hangman-letter-grid');
   if (!grid) return;
 
-  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  // aceeași ordine ca tastatura telefonului
+  const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
   grid.innerHTML = '';
 
-  letters.forEach((ch) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'letter-key';
-    btn.textContent = ch;
-    btn.dataset.letter = ch;
-    btn.addEventListener('click', () => onHangmanGuessLetter(ch));
-    grid.appendChild(btn);
+  rows.forEach((row) => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'letter-row';
+    row.split('').forEach((ch) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'letter-key';
+      btn.textContent = ch;
+      btn.dataset.letter = ch;
+      btn.addEventListener('click', () => onHangmanGuessLetter(ch));
+      rowEl.appendChild(btn);
+    });
+    grid.appendChild(rowEl);
   });
 }
 
 function renderHangmanLetters(state) {
   const grid = document.getElementById('hangman-letter-grid');
   if (!grid) return;
-  if (!grid.children.length) {
+  if (!grid.querySelector('.letter-key')) {
     buildLetterGrid();
   }
 
   const guessed = new Set(state.guessedLetters || []);
   const word = (state.secretWordMaskedForEval || '').toUpperCase();
 
-  Array.from(grid.children).forEach((btn) => {
+  grid.querySelectorAll('.letter-key').forEach((btn) => {
     const letter = btn.dataset.letter;
     btn.classList.remove('used', 'correct', 'wrong');
 
@@ -472,12 +475,12 @@ function onHangmanSetWord() {
   value = value.replace(/[^A-Z ]/g, '');
 
   if (value.length < 3 || value.length > 16) {
-    alert('Cuvantul trebuie sa aiba intre 3 si 16 litere.');
+    alert('Cuvântul trebuie să aibă între 3 și 16 litere.');
     return;
   }
 
   if (!/[A-Z]/.test(value)) {
-    alert('Cuvantul trebuie sa contina doar litere (fara diacritice).');
+    alert('Cuvântul trebuie să conțină doar litere.');
     return;
   }
 
@@ -486,6 +489,7 @@ function onHangmanSetWord() {
 
 function onHangmanGuessLetter(letter) {
   if (hangmanRole !== 'guesser') return;
+  if (window.Sunet) Sunet.play('tasta');
   hangmanSend({ type: 'hangman_guess', letter });
 }
 
@@ -544,50 +548,10 @@ function handleHangmanGameOver(msg) {
     reveal.textContent = `Cuvantul era: ${msg.secretWord}`;
   }
 
-  // declansam animatia speciala cu personajul "salvator"
-  startHangmanRescueAnimation();
-}
-
-function startHangmanRescueAnimation() {
-  const figure = document.getElementById('hangman-figure');
-  if (!figure || !hangmanLastState) return;
-
-  const rope = figure.querySelector('.gallow-rope');
-  const manGroup = figure.querySelector('.man-group');
-  const walker = document.getElementById('hangman-rescue-walker');
-  if (!rope || !manGroup || !walker) return;
-
-  const headImg = walker.querySelector('.rescue-head-img');
-  if (headImg) {
-    const variant = typeof hangmanLastState.headVariant === 'number' ? hangmanLastState.headVariant : 0;
-    const otherVariant = variant === 1 ? 0 : 1;
-    const desiredSrc = otherVariant === 1 ? 'hangman-head2.png' : 'hangman-head.png';
-    if (headImg.getAttribute('src') !== desiredSrc) {
-      headImg.setAttribute('src', desiredSrc);
-    }
-  }
-
-  // resetam orice stare anterioara de animatie
-  walker.classList.remove('rescue-walk-in', 'rescue-walk-away');
-  void walker.offsetWidth; // fortam reflow pentru a putea reporni animatia
-
-  walker.classList.add('rescue-walk-in');
-
-  const onAnimEnd = (e) => {
-    if (e.animationName !== 'hangman-rescue-in') return;
-    walker.removeEventListener('animationend', onAnimEnd);
-
-    // cand a ajuns la spanzuratoare, ascundem funia,
-    // dar il luam si pe omul agatat cu salvatorul
-    rope.classList.add('rope-hidden');
-    manGroup.classList.add('man-walk-away');
-
-    // il facem pe salvator sa plece cu el spre stanga ecranului
-    walker.classList.remove('rescue-walk-in');
-    walker.classList.add('rescue-walk-away');
-  };
-
-  walker.addEventListener('animationend', onAnimEnd);
+  // finalul în scenă: dacă cel care ghicea a câștigat, vine să-l salveze;
+  // altfel Moartea taie frânghia. Starea finală vine imediat după acest mesaj.
+  const guesserWon = (hangmanRole === 'guesser') === (msg.winner === 'you');
+  hangmanPendingEnd = guesserWon ? 'win' : 'lose';
 }
 
 // init global
@@ -607,4 +571,22 @@ window.addEventListener('DOMContentLoaded', () => {
     buildLetterGrid();
     initHangmanGame();
   }
+});
+
+// Când pleci de pe pagină, browserul o poate păstra în memorie (pentru „Înapoi”)
+// cu conexiunea încă deschisă; serverul ar crede că încă ești în joc și celălalt
+// ar primi invitații vechi. Închidem conexiunea la plecare și o refacem la revenire.
+window.addEventListener('pagehide', () => {
+  const s = hangmanSocket;
+  hangmanSocket = null;
+  if (s) {
+    s.onclose = null;
+    s.onerror = null;
+    try { s.close(); } catch (_) {}
+  }
+});
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  const r = hangmanConnect();
+  if (r && typeof r.catch === 'function') r.catch(() => {});
 });

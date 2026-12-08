@@ -324,7 +324,6 @@
 
 #hangman-secret-word {
   width: 100%;
-  max-width: 260px;
   text-align: center;
 }
 
@@ -384,3 +383,457 @@
     padding-bottom: 46px;
   }
 }
+
+/* ==================== SCENA NOUĂ: noapte de groază ==================== */
+
+.hangman-scene-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 320 / 260;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #07040e;
+  box-shadow: 0 14px 34px rgba(20, 0, 20, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --hg-s: 1;
+}
+
+.hg-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 320px;
+  height: 260px;
+  transform-origin: 0 0;
+  scale: var(--hg-s);
+  contain: layout;
+}
+
+.hg-stage svg {
+  display: block;
+}
+
+.hg-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 320px;
+  height: 260px;
+  pointer-events: none;
+}
+
+/* stele care sclipesc */
+.hg-twinkle {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 4px 1px rgba(210, 220, 255, 0.85);
+  opacity: 0.2;
+  animation: hgTwinkle 3s ease-in-out infinite;
+  will-change: opacity;
+}
+@keyframes hgTwinkle {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 1; }
+}
+
+/* stele căzătoare, în orice direcție */
+.hg-shooting {
+  position: absolute;
+  width: 70px;
+  height: 1.6px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(230, 235, 255, 0.9) 85%, #fff);
+  opacity: 0;
+  transform-origin: right center;
+  transform: rotate(var(--hg-angle, 150deg));
+  animation: hgShoot 10s linear infinite;
+  will-change: transform, opacity;
+}
+@keyframes hgShoot {
+  0%, 90% { opacity: 0; transform: rotate(var(--hg-angle, 150deg)) translateX(0); }
+  91% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--hg-angle, 150deg)) translateX(180px); }
+}
+
+/* luna traversează încet cerul, pe un arc */
+.hg-moon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  box-shadow: 0 0 26px 8px rgba(255, 244, 200, 0.28), 0 0 70px 20px rgba(255, 240, 200, 0.12);
+  animation: hgMoon 120s linear infinite;
+  will-change: transform;
+}
+@keyframes hgMoon {
+  0% { transform: translate(-50px, 60px); }
+  25% { transform: translate(60px, 22px); }
+  50% { transform: translate(150px, 10px); }
+  75% { transform: translate(240px, 22px); }
+  100% { transform: translate(350px, 60px); }
+}
+
+/* nori care trec prin fața lunii */
+.hg-cloud {
+  position: absolute;
+  left: 0;
+  will-change: transform;
+  animation: hgCloud 60s linear infinite;
+}
+.hg-cloud-1 { top: 18px; }
+.hg-cloud-2 { top: 52px; animation-duration: 85s; animation-delay: -40s; }
+@keyframes hgCloud {
+  from { transform: translateX(-140px); }
+  to { transform: translateX(330px); }
+}
+
+/* lilieci */
+.hg-bat {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  animation: hgBatFly 14s linear infinite;
+}
+.hg-bat svg {
+  animation: hgFlap 0.22s ease-in-out infinite alternate;
+  transform-origin: 50% 40%;
+}
+.hg-bat-2 { animation-duration: 19s; animation-delay: -7s; }
+.hg-bat-3 { animation-duration: 23s; animation-delay: -15s; }
+.hg-bat-2 svg { animation-duration: 0.18s; }
+@keyframes hgFlap {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.35); }
+}
+@keyframes hgBatFly {
+  0% { transform: translate(-30px, 70px) scale(0.8); }
+  20% { transform: translate(60px, 40px) scale(0.9); }
+  40% { transform: translate(140px, 82px) scale(1); }
+  60% { transform: translate(210px, 48px) scale(0.85); }
+  80% { transform: translate(280px, 90px) scale(0.9); }
+  100% { transform: translate(350px, 60px) scale(0.8); }
+}
+
+/* ferestrele casei pâlpâie */
+.hg-window {
+  position: absolute;
+  border-radius: 1px;
+  background: radial-gradient(circle at 50% 60%, #ffd36b, #ff8a1f 60%, #a3360c);
+  box-shadow: 0 0 8px 2px rgba(255, 150, 40, 0.55);
+  animation: hgFlicker 3s steps(1) infinite;
+  will-change: opacity;
+}
+@keyframes hgFlicker {
+  0% { opacity: 0.95; }
+  7% { opacity: 0.4; }
+  9% { opacity: 0.9; }
+  30% { opacity: 0.75; }
+  33% { opacity: 0.2; }
+  36% { opacity: 0.85; }
+  60% { opacity: 1; }
+  80% { opacity: 0.6; }
+  83% { opacity: 0.95; }
+}
+
+/* fantoma care apare din când în când în fereastra din turn */
+.hg-window-ghost {
+  position: absolute;
+  left: 95px;
+  top: 112px;
+  width: 16px;
+  opacity: 0;
+  animation: hgWindowGhost 13s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.hg-window-ghost svg { width: 16px; height: 20px; }
+@keyframes hgWindowGhost {
+  0%, 70%, 100% { opacity: 0; transform: translateY(6px); }
+  76% { opacity: 0.85; transform: translateY(0); }
+  88% { opacity: 0.7; transform: translateY(-2px); }
+  94% { opacity: 0; transform: translateY(-6px); }
+}
+
+/* ochiul corbului */
+.hg-crow-eye {
+  position: absolute;
+  left: 296px;
+  top: 8.5px;
+  width: 1.8px;
+  height: 1.8px;
+  border-radius: 50%;
+  background: #ff4a3a;
+  box-shadow: 0 0 3px 1px rgba(255, 60, 40, 0.8);
+  animation: hgBlink 5s steps(1) infinite;
+}
+@keyframes hgBlink {
+  0%, 92%, 100% { opacity: 1; }
+  93%, 96% { opacity: 0; }
+}
+
+/* ceața care se mișcă la sol */
+.hg-fog {
+  position: absolute;
+  left: 0;
+  bottom: -6px;
+  width: 640px;
+  height: 56px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 80px 18px at 60px 30px, rgba(200, 190, 230, 0.22), transparent 70%),
+    radial-gradient(ellipse 110px 22px at 200px 34px, rgba(200, 190, 230, 0.18), transparent 70%),
+    radial-gradient(ellipse 90px 18px at 330px 28px, rgba(200, 190, 230, 0.2), transparent 70%),
+    radial-gradient(ellipse 120px 22px at 470px 34px, rgba(200, 190, 230, 0.16), transparent 70%),
+    radial-gradient(ellipse 80px 18px at 600px 30px, rgba(200, 190, 230, 0.2), transparent 70%);
+  animation: hgFog 30s linear infinite;
+  will-change: transform;
+}
+.hg-fog-2 {
+  bottom: 6px;
+  opacity: 0.7;
+  animation-duration: 45s;
+  animation-direction: reverse;
+}
+@keyframes hgFog {
+  from { transform: translateX(0); }
+  to { transform: translateX(-320px); }
+}
+
+/* spânzuratul: se leagănă din punctul de prindere al frânghiei */
+.hg-hang {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 320px;
+  height: 260px;
+  transform-origin: 245px 27px;
+  will-change: transform;
+}
+.hg-rope-low {
+  position: absolute;
+}
+.hg-noose {
+  position: absolute;
+  width: 16px;
+  height: 7px;
+  border-radius: 50%;
+  border: 2.4px solid #8a6a40;
+  box-shadow: inset 0 0 0 0.6px #5a4226;
+  z-index: 1; /* în spatele bărbiei: se văd doar marginile lațului */
+}
+
+.hg-body {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.hg-part {
+  position: absolute;
+  will-change: transform;
+}
+.hg-part .hg-limb {
+  display: block;
+  transform-origin: 50% 3px;
+}
+.hg-arm-l .hg-limb { transform: rotate(7deg); }
+.hg-arm-r .hg-limb { transform: rotate(-7deg) scaleX(-1); }
+.hg-leg-l .hg-limb { transform: rotate(2deg); }
+.hg-leg-r .hg-limb { transform: rotate(-2deg) scaleX(-1); }
+.hg-neck { position: absolute; line-height: 0; }
+.hg-neck svg { display: block; }
+.hg-head {
+  position: absolute;
+  z-index: 2;
+}
+.hg-head img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* corpul atârnat: brațele și picioarele se mișcă ușor, moale */
+.hg-hanging .hg-arm-l .hg-limb { animation: hgLimpL 2.6s ease-in-out infinite alternate; }
+.hg-hanging .hg-arm-r .hg-limb { animation: hgLimpR 2.6s ease-in-out infinite alternate; }
+.hg-hanging .hg-leg-l .hg-limb { animation: hgLegLimpL 2.6s ease-in-out infinite alternate; animation-delay: -0.4s; }
+.hg-hanging .hg-leg-r .hg-limb { animation: hgLegLimpR 2.6s ease-in-out infinite alternate; animation-delay: -0.4s; }
+@keyframes hgLimpL { from { transform: rotate(4deg); } to { transform: rotate(10deg); } }
+@keyframes hgLimpR { from { transform: rotate(-10deg) scaleX(-1); } to { transform: rotate(-4deg) scaleX(-1); } }
+@keyframes hgLegLimpL { from { transform: rotate(0deg); } to { transform: rotate(4deg); } }
+@keyframes hgLegLimpR { from { transform: rotate(-4deg) scaleX(-1); } to { transform: rotate(0deg) scaleX(-1); } }
+
+/* mersul (personajele sunt văzute din față): fiecare picior se ridică pe rând,
+   cu genunchiul ușor îndoit; brațul din partea opusă se leagănă înainte;
+   corpul urcă puțin la fiecare pas, iar capul se clatină. */
+.hg-walking { animation: hgBob 0.28s ease-in-out infinite alternate; }
+.hg-walking .hg-head { animation: hgHeadBob 0.56s ease-in-out infinite alternate; transform-origin: 50% 95%; }
+.hg-walking .hg-leg-l .hg-limb { animation: hgStepL 0.56s ease-in-out infinite; }
+.hg-walking .hg-leg-r .hg-limb { animation: hgStepR 0.56s ease-in-out infinite; animation-delay: -0.28s; }
+.hg-walking .hg-arm-l .hg-limb { animation: hgArmL 0.56s ease-in-out infinite alternate; animation-delay: -0.28s; }
+.hg-walking .hg-arm-r .hg-limb { animation: hgArmR 0.56s ease-in-out infinite alternate; }
+@keyframes hgBob { from { translate: 0 0; } to { translate: 0 -2px; } }
+@keyframes hgHeadBob { from { rotate: -3deg; } to { rotate: 3deg; } }
+@keyframes hgStepL {
+  0%, 55%, 100% { transform: rotate(1deg) translateY(0) scaleY(1); }
+  20% { transform: rotate(7deg) translateY(-5px) scaleY(0.9); }
+  38% { transform: rotate(3deg) translateY(-2px) scaleY(0.96); }
+}
+@keyframes hgStepR {
+  0%, 55%, 100% { transform: rotate(-1deg) translateY(0) scaleX(-1) scaleY(1); }
+  20% { transform: rotate(-7deg) translateY(-5px) scaleX(-1) scaleY(0.9); }
+  38% { transform: rotate(-3deg) translateY(-2px) scaleX(-1) scaleY(0.96); }
+}
+@keyframes hgArmL { from { transform: rotate(-6deg); } to { transform: rotate(16deg); } }
+@keyframes hgArmR { from { transform: rotate(6deg) scaleX(-1); } to { transform: rotate(-16deg) scaleX(-1); } }
+
+/* cât stă pe loc: respiră și își mișcă ușor brațele */
+.hg-idle { animation: hgBreath 1.6s ease-in-out infinite alternate; }
+.hg-idle .hg-arm-l .hg-limb { animation: hgIdleL 1.6s ease-in-out infinite alternate; }
+.hg-idle .hg-arm-r .hg-limb { animation: hgIdleR 1.6s ease-in-out infinite alternate; }
+/* mâinile cu care se țin de mână nu se mai leagănă */
+.hg-body .hg-part.hg-holding .hg-limb { animation: none; }
+@keyframes hgBreath { from { translate: 0 0; } to { translate: 0 -0.8px; } }
+@keyframes hgIdleL { from { transform: rotate(4deg); } to { transform: rotate(9deg); } }
+@keyframes hgIdleR { from { transform: rotate(-4deg) scaleX(-1); } to { transform: rotate(-9deg) scaleX(-1); } }
+
+.hg-fallen,
+.hg-actors,
+.hg-fx {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 320px;
+  height: 260px;
+  pointer-events: none;
+}
+
+/* Moartea */
+.hg-reaper {
+  position: absolute;
+  width: 70px;
+  height: 96px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 0 6px rgba(150, 90, 255, 0.45));
+}
+.hg-scythe {
+  position: absolute;
+  left: -28px; /* mânerul (44,50) ajunge în mâna Morții (16,50) */
+  top: 0;
+  width: 70px;
+  height: 96px;
+  transform-origin: 44px 50px;
+  will-change: transform;
+}
+.hg-reaper > svg { position: relative; z-index: 1; }
+
+.hg-slash,
+.hg-soul,
+.hg-heart,
+.hg-spark,
+.hg-smoke {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.hg-smoke {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(170, 120, 255, 0.85), rgba(80, 40, 140, 0));
+}
+.hg-spark {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff, #ffe48a 45%, rgba(255, 200, 80, 0) 70%);
+}
+.hg-heart {
+  color: #ff4d7d;
+  font-size: 14px;
+  text-shadow: 0 0 6px rgba(255, 80, 130, 0.8);
+}
+.hg-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 70% 40%, rgba(190, 150, 255, 0.9), rgba(120, 40, 160, 0.4));
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+/* ==================== TASTATURA: ordinea de pe telefon ==================== */
+.letter-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 12px;
+}
+.letter-row {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.letter-key {
+  flex: 0 1 34px;
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.08s ease, background 0.2s ease;
+}
+.letter-key:not(:disabled):active {
+  transform: scale(0.9);
+  background: rgba(255, 255, 255, 0.32);
+}
+.hangman-info {
+  margin-top: 12px;
+}
+
+@media (max-width: 480px) {
+  .letter-grid { gap: 6px; }
+  .letter-row { gap: 4px; }
+  .letter-key { height: 44px; font-size: 1.05rem; padding: 0; }
+}
+
+/* Rochia: picioarele sunt sub fustă; doar pantofii se văd sub tiv */
+.hg-dress .hg-leg-l .hg-limb { transform: rotate(1deg); }
+.hg-dress .hg-leg-r .hg-limb { transform: rotate(-1deg) scaleX(-1); }
+
+/* ---- începutul jocului: un singur card simplu ---- */
+.hg-setup { text-align: center; padding: 6px 4px 10px; }
+.hg-setup-text { color: #fff; text-shadow: 0 1px 6px rgba(120, 40, 40, 0.25); font-size: 1.12rem; font-weight: 600; margin: 4px 0 14px; line-height: 1.4; }
+.hg-setup-word button { width: 100%; margin: 0; }
+.hg-setup-word { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+.hg-setup-word input {
+  width: 100%; max-width: none; margin: 0; box-sizing: border-box; text-align: center;
+  font-size: 1.35rem; letter-spacing: 0.18em; text-transform: uppercase;
+  padding: 14px 12px; border-radius: 16px;
+}
+.hg-setup-word input::placeholder { letter-spacing: 0.04em; text-transform: none; font-size: 1.05rem; }
+.hg-setup-wait .hg-setup-text { margin: 18px 0; }
+.hg-setup-wait .hg-setup-text::after {
+  content: ''; display: block; width: 34px; height: 8px; margin: 14px auto 0;
+  background: radial-gradient(circle, currentColor 3px, transparent 3.5px) 0 50% / 12px 8px repeat-x;
+  opacity: 0.7; animation: hgWaitDots 1.2s steps(4) infinite;
+  -webkit-mask: linear-gradient(90deg, #000 0 100%) 0 0 / 0% 100% no-repeat;
+          mask: linear-gradient(90deg, #000 0 100%) 0 0 / 0% 100% no-repeat;
+}
+@keyframes hgWaitDots { to { -webkit-mask-size: 133% 100%; mask-size: 133% 100%; } }
+
+/* ---- ecran mare: scena cât încape (lasă loc pentru cuvânt și tastatură) ---- */
+html.mod-ecran-mare .hangman-scene-box {
+  max-width: min(100%, calc((100dvh - 270px) * 320 / 260));
+  margin-left: auto;
+  margin-right: auto;
+}
+html.mod-ecran-mare #hangman-letter-grid { max-width: 640px; margin-left: auto; margin-right: auto; }
