@@ -659,6 +659,11 @@ document.addEventListener('DOMContentLoaded', () => {
             window.history.pushState({ ...state, dummy: true }, '');
 
             const handlePop = () => {
+                // pagina poate închide întâi ce are deschis (ex. o notiță, un meniu)
+                if (typeof window.inapoiPePagina === 'function' && window.inapoiPePagina()) {
+                    window.history.pushState({ ...state, dummy: true }, '');
+                    return;
+                }
                 window.removeEventListener('popstate', handlePop);
                 window.location.href = backTarget;
             };

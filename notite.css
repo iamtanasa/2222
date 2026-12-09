@@ -1,0 +1,771 @@
+/* Notițe 📝 — în același stil cu Calendarul: sticlă mată, text alb, gradient cald */
+
+/* ---------- Calendar / Notițe ---------- */
+.cal-mod {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.cal-mod button {
+  flex: 1;
+  padding: 11px 8px !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.15) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  font-size: 0.95rem !important;
+  font-weight: 700 !important;
+}
+.cal-mod button.activ {
+  background: #fff !important;
+  color: #ff4d6d !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12) !important;
+}
+#vedere-calendar[hidden],
+#vedere-notite[hidden] { display: none; }
+
+html.nt-blocat,
+html.nt-blocat body { overflow: hidden; }
+
+/* ---------- folderele (chips) ---------- */
+.nt-foldere .cal-chip em {
+  font-style: normal;
+  font-size: 0.9rem;
+}
+.nt-foldere .cal-chip b {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  font-size: 0.7rem;
+  text-align: center;
+}
+.nt-foldere .cal-chip.activ {
+  background: #fff !important;
+  color: #ff4d6d !important;
+  border-color: #fff !important;
+}
+.nt-foldere .cal-chip.activ b {
+  background: rgba(255, 77, 109, 0.15);
+}
+.nt-foldere .cal-chip.activ i {
+  box-shadow: 0 0 0 2px rgba(255, 77, 109, 0.25);
+}
+
+/* ---------- căutare + ordonare ---------- */
+.nt-bara {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.nt-cauta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.nt-cauta span {
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+.cal-page .nt-cauta input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px 11px 2px;
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.nt-cauta input::-webkit-search-cancel-button { filter: invert(1); }
+.nt-bara-btn {
+  flex: 0 0 46px;
+  width: 46px !important;
+  height: 46px;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.15) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  font-size: 1.2rem !important;
+}
+
+/* ---------- capul folderului ---------- */
+.nt-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 2px 10px;
+  text-align: left;
+}
+.nt-cap-text {
+  flex: 1;
+  min-width: 0;
+}
+.nt-cap-text h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  font-size: 1.3rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.nt-cap-text h2 i {
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
+}
+.nt-cap-text h2 span {
+  font-size: 0.8rem;
+  font-weight: 600;
+  opacity: 0.8;
+}
+.nt-cap-text p {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.8rem;
+  margin-top: 2px;
+}
+.nt-cap-btn {
+  flex: 0 0 auto;
+  padding: 8px 12px !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.2) !important;
+  font-size: 0.82rem !important;
+}
+.nt-cap-btn.sigur {
+  background: #fff !important;
+  color: #e63946 !important;
+}
+
+/* ---------- lista de notițe ---------- */
+.nt-lista {
+  text-align: left;
+  padding-bottom: 90px; /* loc pentru butonul ＋ */
+}
+.nt-sectiune {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 10px 4px 8px;
+}
+.nt-grup {
+  columns: 2;
+  column-gap: 10px;
+}
+.nt-lista.lista .nt-grup {
+  columns: 1;
+}
+.nt-card {
+  break-inside: avoid;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 13px 13px 11px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.07);
+  color: #fff;
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.15s ease, background 0.2s ease;
+  animation: ntIn 0.22s ease;
+}
+@keyframes ntIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.nt-card:active,
+.nt-card.apasat {
+  transform: scale(0.97);
+}
+.nt-card.colorat {
+  background: var(--n);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+.nt-card-sus {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.nt-card h3 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.nt-card-semne {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  letter-spacing: 1px;
+}
+.nt-card-img {
+  width: 100%;
+  max-height: 140px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.nt-card p {
+  font-size: 0.86rem;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.9);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.nt-lista.lista .nt-card p {
+  -webkit-line-clamp: 2;
+}
+.nt-card mark {
+  background: rgba(255, 224, 102, 0.75);
+  color: #2b2d42;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.nt-card-bife {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.nt-card-bife.toate {
+  background: rgba(6, 214, 160, 0.55);
+}
+.nt-card footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 600;
+}
+.nt-card-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nt-card-folder i {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8);
+}
+.nt-card-al {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.nt-gol {
+  padding: 30px 0 !important;
+}
+
+/* ---------- butonul ＋ ---------- */
+.nt-fab {
+  position: fixed;
+  right: max(18px, calc(50% - 232px));
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  z-index: 60;
+  width: 60px !important;
+  height: 60px;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 20px !important;
+  background: linear-gradient(45deg, #ff4d6d, #ffb703) !important;
+  box-shadow: 0 10px 24px rgba(255, 77, 109, 0.5) !important;
+  color: #fff;
+  font-size: 1.9rem !important;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: none;
+  letter-spacing: 0;
+  animation: ntIn 0.25s ease;
+}
+.nt-fab:hover { transform: none; filter: none; }
+.nt-fab:active { transform: scale(0.92); }
+.nt-fab[hidden] { display: none; }
+
+/* ---------- editorul ---------- */
+.nt-editor {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  max-width: 600px;
+  margin: 0 auto;
+  background:
+    linear-gradient(var(--nt-tenta, transparent), var(--nt-tenta, transparent)),
+    linear-gradient(160deg, #ff7e5f, #ff6b81 60%, #ff8e72);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.nt-editor.deschis {
+  opacity: 1;
+}
+.nt-editor[hidden] { display: none; }
+.nt-editor.deschis .nt-ed-scroll {
+  animation: ntUp 0.25s ease;
+}
+@keyframes ntUp {
+  from { transform: translateY(14px); }
+  to { transform: none; }
+}
+
+.nt-editor button {
+  width: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: #fff;
+  font-size: inherit;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: none;
+  transition: transform 0.15s ease, background 0.2s ease, opacity 0.2s ease;
+}
+.nt-editor button:hover { transform: none; box-shadow: none; filter: none; }
+.nt-editor button:active { transform: scale(0.92); }
+
+.nt-ed-top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: calc(8px + env(safe-area-inset-top)) 8px 6px;
+}
+.nt-ed-ic {
+  flex: 0 0 42px;
+  width: 42px !important;
+  height: 42px;
+  border-radius: 14px !important;
+  font-size: 1.25rem !important;
+  line-height: 1;
+}
+.nt-ed-ic[hidden] { display: none; }
+#nt-ed-inapoi {
+  font-size: 2rem !important;
+  font-weight: 400 !important;
+}
+#nt-ed-fix { opacity: 0.55; filter: grayscale(1); }
+#nt-ed-fix.activ { opacity: 1; filter: none; background: rgba(255, 255, 255, 0.2) !important; }
+#nt-ed-fav.activ { color: #ffe066 !important; }
+.nt-ed-stare {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nt-ed-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 20px 30px;
+  scrollbar-width: none;
+}
+.nt-ed-scroll::-webkit-scrollbar { display: none; }
+
+.nt-ed-folder {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 11px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.2) !important;
+  font-size: 0.8rem !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nt-ed-folder i {
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+}
+.nt-ed-folder span { opacity: 0.7; }
+.nt-ed-folder:disabled { opacity: 0.85; }
+.nt-ed-folder:disabled span { display: none; }
+
+.nt-editor .nt-ed-titlu {
+  display: block;
+  width: 100%;
+  margin: 12px 0 6px;
+  padding: 4px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  color: #fff;
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-align: left;
+}
+.nt-editor .nt-ed-titlu:focus {
+  background: transparent;
+  box-shadow: none;
+}
+.nt-editor .nt-ed-titlu::placeholder { color: rgba(255, 255, 255, 0.55); }
+
+.nt-ed-corp {
+  position: relative;
+  min-height: 50vh;
+  outline: none;
+  font-size: 1.05rem;
+  line-height: 1.55;
+  color: #fff;
+  text-align: left;
+  overflow-wrap: anywhere;
+  caret-color: #fff;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.nt-ed-corp.gol::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+.nt-ed-corp h1,
+.nt-ed-corp h2 {
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin: 10px 0 4px;
+  line-height: 1.3;
+}
+.nt-ed-corp h3 {
+  font-size: 1.18rem;
+  font-weight: 700;
+  margin: 8px 0 2px;
+}
+.nt-ed-corp blockquote {
+  margin: 6px 0;
+  padding: 4px 0 4px 12px;
+  border-left: 3px solid rgba(255, 255, 255, 0.75);
+  font-style: italic;
+  opacity: 0.92;
+}
+.nt-ed-corp blockquote[style*="margin"] {
+  /* indentarea din bara de unelte (nu e citat) */
+  border-left: none;
+  font-style: normal;
+  padding-left: 0;
+}
+.nt-ed-corp ul,
+.nt-ed-corp ol {
+  padding-left: 26px;
+  margin: 4px 0;
+}
+.nt-ed-corp li { margin: 2px 0; }
+.nt-ed-corp hr {
+  border: none;
+  border-top: 2px solid rgba(255, 255, 255, 0.55);
+  margin: 12px 0;
+}
+.nt-ed-corp img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 8px 0;
+  border-radius: 14px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+
+/* lista de bifat */
+.nt-ed-corp ul.nt-check {
+  list-style: none;
+  padding-left: 0;
+}
+.nt-ed-corp ul.nt-check > li {
+  position: relative;
+  padding-left: 32px;
+  min-height: 1.55em;
+}
+.nt-ed-corp ul.nt-check > li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.2em;
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.nt-ed-corp ul.nt-check > li[data-gata="1"]::before {
+  background: #fff;
+}
+.nt-ed-corp ul.nt-check > li[data-gata="1"]::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: calc(0.2em + 3px);
+  width: 5px;
+  height: 10px;
+  border: solid #ff4d6d;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.nt-ed-corp ul.nt-check > li[data-gata="1"] {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.nt-editor.citire .nt-ed-corp ul.nt-check > li::before { cursor: default; }
+
+.nt-ed-info {
+  margin-top: 26px;
+  font-size: 0.72rem;
+  opacity: 0.7;
+  text-align: center;
+}
+
+/* bara de unelte (deasupra tastaturii) */
+.nt-ed-unelte {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.18);
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  scrollbar-width: none;
+}
+.nt-ed-unelte::-webkit-scrollbar { display: none; }
+.nt-ed-unelte[hidden] { display: none; }
+.nt-ed-unelte > i {
+  flex: 0 0 1px;
+  align-self: stretch;
+  margin: 8px 3px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.nt-ed-unelte button {
+  flex: 0 0 40px;
+  width: 40px !important;
+  height: 40px;
+  border-radius: 12px !important;
+  font-size: 1.05rem !important;
+  line-height: 1;
+  white-space: nowrap;
+}
+.nt-ed-unelte button.activ {
+  background: #fff !important;
+  color: #ff4d6d !important;
+}
+.nt-ed-unelte button b,
+.nt-ed-unelte button em,
+.nt-ed-unelte button u,
+.nt-ed-unelte button s {
+  font-family: Georgia, serif;
+  font-size: 1.15rem;
+}
+.nt-u-aa { font-family: Georgia, serif; }
+.nt-u-a {
+  font-family: Georgia, serif;
+  font-weight: 700;
+  border-bottom: 3px solid #ffe066;
+  line-height: 1;
+}
+.nt-u-m {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgba(255, 224, 102, 0.75);
+  color: #2b2d42;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+/* fereastra mică de deasupra barei (culori, stil, aliniere) */
+.nt-ed-pop {
+  position: absolute;
+  bottom: calc(62px + env(safe-area-inset-bottom));
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  overflow-x: auto;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2);
+  animation: ntIn 0.15s ease;
+}
+.nt-ed-pop[hidden] { display: none; }
+.nt-editor .nt-pop-cul {
+  flex: 0 0 34px;
+  width: 34px !important;
+  height: 34px;
+  border-radius: 50% !important;
+  background: var(--c) !important;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.12) !important;
+}
+.nt-editor .nt-pop-cul.fara {
+  background:
+    linear-gradient(135deg, transparent 46%, #e63946 46%, #e63946 54%, transparent 54%),
+    #fff !important;
+}
+.nt-editor .nt-pop-txt {
+  flex: 0 0 auto;
+  padding: 7px 12px !important;
+  border-radius: 12px !important;
+  background: rgba(255, 77, 109, 0.1) !important;
+  color: #ff4d6d !important;
+  font-size: 0.9rem !important;
+  white-space: nowrap;
+}
+.nt-editor .nt-p-h2 { font-size: 1.1rem !important; font-weight: 800 !important; }
+.nt-editor .nt-p-h3 { font-weight: 800 !important; }
+.nt-editor .nt-p-cit { font-style: italic; }
+
+/* ---------- în foaia de jos ---------- */
+.nt-sheet-info {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.nt-sheet-img {
+  width: 100%;
+  max-height: 45vh;
+  object-fit: contain;
+  border-radius: 14px;
+}
+.nt-sw-rand {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 4px 2px;
+}
+.nt-sw {
+  width: 32px !important;
+  height: 32px;
+  border-radius: 50% !important;
+  background: var(--c) !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5) !important;
+}
+.nt-sw.fara {
+  background:
+    linear-gradient(135deg, transparent 46%, rgba(255, 255, 255, 0.9) 46%, rgba(255, 255, 255, 0.9) 54%, transparent 54%),
+    rgba(255, 255, 255, 0.2) !important;
+}
+.nt-sw.activ {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px rgba(0, 0, 0, 0.12) !important;
+}
+.nt-meniu,
+.nt-folder-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nt-meniu button,
+.nt-folder-opt {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  width: 100% !important;
+  padding: 12px 14px !important;
+  border-radius: 14px !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  text-align: left;
+  font-size: 0.95rem !important;
+}
+.nt-meniu button.rosu.sigur,
+.nt-meniu button.sigur {
+  background: #fff !important;
+  color: #e63946 !important;
+}
+.nt-folder-opt i {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
+}
+.nt-folder-opt span {
+  margin-left: auto;
+  font-weight: 800;
+}
+.nt-folder-opt.activ {
+  background: rgba(255, 255, 255, 0.3) !important;
+}
+.nt-folder-nou {
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.22) !important;
+  margin-top: 2px;
+}
+.nt-sheet-grup {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 8px 4px 2px;
+}
+.nt-o-vedere {
+  margin-bottom: 4px;
+}
+
+@media (max-width: 370px) {
+  .nt-grup { column-gap: 8px; }
+  .nt-card { padding: 11px 10px 9px; border-radius: 16px; }
+  .nt-ed-scroll { padding: 2px 14px 24px; }
+}

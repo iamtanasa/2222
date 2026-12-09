@@ -9,7 +9,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Calendar</title>
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="calendar.css?v=2" />
+  <link rel="stylesheet" href="calendar.css?v=3" />
+  <link rel="stylesheet" href="notite.css?v=3" />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500;600;700&display=swap" rel="stylesheet" />
 </head>
 <body class="page-entry" data-page="calendar">
@@ -18,7 +19,14 @@
     <div class="main-icon">🗓️</div>
     <h1>Calendar</h1>
 
+    <div class="cal-mod" id="cal-mod" role="tablist">
+      <button type="button" role="tab" data-mod="calendar" class="activ">🗓️ Calendar</button>
+      <button type="button" role="tab" data-mod="notite">📝 Notițe</button>
+    </div>
+
     <div class="cal-who" id="cal-who" role="tablist"></div>
+
+    <div id="vedere-calendar">
     <div class="cal-chips" id="cal-chips"></div>
 
     <div class="glass-card cal-month">
@@ -54,6 +62,69 @@
       <h2>Următoarele 7 zile</h2>
       <div id="cal-up-list"></div>
     </div>
+    </div><!-- /vedere-calendar -->
+
+    <!-- ===== Notițe: un folder pentru fiecare calendar + foldere făcute de mână ===== -->
+    <div id="vedere-notite" class="nt" hidden>
+      <div class="cal-chips nt-foldere" id="nt-foldere"></div>
+
+      <div class="nt-bara">
+        <label class="nt-cauta">
+          <span aria-hidden="true">🔍</span>
+          <input id="nt-cauta" type="search" placeholder="Caută în notițe…" autocomplete="off" enterkeyhint="search" />
+        </label>
+        <button type="button" class="nt-bara-btn" id="nt-optiuni" aria-label="Sortare și afișare">⇅</button>
+      </div>
+
+      <div class="nt-folder-head" id="nt-folder-head"></div>
+      <div class="nt-lista" id="nt-lista"></div>
+    </div>
+  </div>
+
+  <button type="button" class="nt-fab" id="nt-fab" aria-label="Notiță nouă" hidden>＋</button>
+
+  <!-- editorul de notițe (ecran întreg) -->
+  <div class="nt-editor" id="nt-editor" role="dialog" aria-modal="true" aria-label="Notiță" hidden>
+    <header class="nt-ed-top">
+      <button type="button" class="nt-ed-ic" id="nt-ed-inapoi" aria-label="Înapoi" data-sunet="inchide">‹</button>
+      <span class="nt-ed-stare" id="nt-ed-stare"></span>
+      <button type="button" class="nt-ed-ic" id="nt-ed-fix" aria-label="Fixează sus">📌</button>
+      <button type="button" class="nt-ed-ic" id="nt-ed-fav" aria-label="Favorită">☆</button>
+      <button type="button" class="nt-ed-ic" id="nt-ed-mai" aria-label="Mai multe">⋯</button>
+    </header>
+    <div class="nt-ed-scroll" id="nt-ed-scroll">
+      <button type="button" class="nt-ed-folder" id="nt-ed-folder"></button>
+      <input class="nt-ed-titlu" id="nt-ed-titlu" type="text" maxlength="150" placeholder="Titlu" enterkeyhint="next" autocomplete="off" />
+      <div class="nt-ed-corp" id="nt-ed-corp" contenteditable="true" spellcheck="true" data-placeholder="Scrie aici…"></div>
+      <div class="nt-ed-info" id="nt-ed-info"></div>
+    </div>
+    <div class="nt-ed-pop" id="nt-ed-pop" hidden></div>
+    <div class="nt-ed-unelte" id="nt-ed-unelte" role="toolbar" aria-label="Formatare">
+      <button type="button" data-cmd="undo" data-sunet="" aria-label="Anulează">↶</button>
+      <button type="button" data-cmd="redo" data-sunet="" aria-label="Refă">↷</button>
+      <i></i>
+      <button type="button" data-cmd="stil" data-sunet="" aria-label="Stil text"><b class="nt-u-aa">Aa</b></button>
+      <button type="button" data-cmd="bold" data-sunet="" aria-label="Îngroșat"><b>B</b></button>
+      <button type="button" data-cmd="italic" data-sunet="" aria-label="Înclinat"><em>I</em></button>
+      <button type="button" data-cmd="underline" data-sunet="" aria-label="Subliniat"><u>U</u></button>
+      <button type="button" data-cmd="strikeThrough" data-sunet="" aria-label="Tăiat"><s>S</s></button>
+      <i></i>
+      <button type="button" data-cmd="check" data-sunet="" aria-label="Listă de bifat">☑</button>
+      <button type="button" data-cmd="insertUnorderedList" data-sunet="" aria-label="Listă cu buline">•≡</button>
+      <button type="button" data-cmd="insertOrderedList" data-sunet="" aria-label="Listă numerotată">1≡</button>
+      <button type="button" data-cmd="outdent" data-sunet="" aria-label="Micșorează indentarea">⇤</button>
+      <button type="button" data-cmd="indent" data-sunet="" aria-label="Mărește indentarea">⇥</button>
+      <i></i>
+      <button type="button" data-cmd="culoare" data-sunet="" aria-label="Culoarea textului"><span class="nt-u-a">A</span></button>
+      <button type="button" data-cmd="marcaj" data-sunet="" aria-label="Marcare text"><span class="nt-u-m">ab</span></button>
+      <button type="button" data-cmd="aliniere" data-sunet="" aria-label="Aliniere">≡</button>
+      <i></i>
+      <button type="button" data-cmd="poza" data-sunet="" aria-label="Adaugă poză">🖼️</button>
+      <button type="button" data-cmd="data" data-sunet="" aria-label="Data și ora">🕒</button>
+      <button type="button" data-cmd="insertHorizontalRule" data-sunet="" aria-label="Linie">―</button>
+      <button type="button" data-cmd="removeFormat" data-sunet="" aria-label="Șterge formatarea">T̸</button>
+    </div>
+    <input type="file" id="nt-ed-fisier" accept="image/*" hidden />
   </div>
 
   <!-- foaia de jos: modificare sarcină / calendare -->
@@ -64,9 +135,10 @@
   <div class="cal-toast" id="cal-toast" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
-  <script src="script.js?v=15"></script>
+  <script src="script.js?v=16"></script>
   <script src="client/sunete.js?v=8"></script>
-  <script src="calendar.js?v=2"></script>
+  <script src="calendar.js?v=4"></script>
+  <script src="notite.js?v=5"></script>
   <script>
     function goBack() {
       document.body.classList.add('page-fade-out');

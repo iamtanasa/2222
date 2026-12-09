@@ -119,6 +119,7 @@
       deseneazaGrila();
       deseneazaZiua();
       deseneazaUrmatoarele();
+      document.dispatchEvent(new CustomEvent('cal:schimbat'));
     });
   }
 
@@ -162,7 +163,9 @@
   }
 
   function deseneazaCine() {
-    const optiuni = [['toti', 'Amândoi'], ...PERSOANE.map((p) => [p, numeFrumos(p)])];
+    // întâi eu, apoi celălalt, apoi amândoi
+    const ordine = PERSOANE.includes(eu) ? [eu, ...PERSOANE.filter((p) => p !== eu)] : PERSOANE;
+    const optiuni = [...ordine.map((p) => [p, numeFrumos(p)]), ['toti', 'Amândoi']];
     pune($('cal-who'), optiuni.map(([v, t]) =>
       `<button type="button" role="tab" data-cine="${v}" class="${stare.cine === v ? 'activ' : ''}" aria-selected="${stare.cine === v}">${t}</button>`).join(''));
   }
@@ -616,6 +619,24 @@
       deseneaza();
     } catch (err) { console.error('[calendar] reîmprospătare', err); }
   }
+
+  // ---------- puntea spre notițe (notite.js) ----------
+  window.CalApp = {
+    eu,
+    persoane: PERSOANE,
+    culori: CULORI,
+    calendare: () => stare.calendare,
+    cine: () => stare.cine,
+    calendarDupaId,
+    numeFrumos,
+    escapeHtml,
+    toast,
+    eroare,
+    deschideFoaia,
+    inchideFoaia,
+    foaieDeschisa: () => !$('cal-sheet-backdrop').hidden,
+    gestioneazaCalendare,
+  };
 
   // ---------- pornire ----------
   async function porneste() {
