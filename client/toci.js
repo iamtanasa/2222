@@ -636,6 +636,7 @@ function tcAsazaCercul() {
   const h = w * 1.45;
   const R = L / 2 - h / 2 - 14; // loc pentru cartea ridicată
   tcCercGeom = { L, R, w, h };
+  el.style.setProperty('--cerc-r', `${R}px`); // raza inelului auriu care „respiră”
   tcCercEl.forEach((d, i) => {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / TC_CERC_N;
     d.style.width = `${w}px`;

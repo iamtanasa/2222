@@ -87,11 +87,11 @@ body::before {
     background-position: 0% 50%;
 }
 
+/* Mod economic: fundalul stă pe loc. Cât se mișca, placa video trebuia să refacă
+   blurul tuturor panourilor de sticlă de deasupra la fiecare cadru, iar asta
+   încălzea telefonul (mai ales pe Android). */
 body::after {
-    background-position: 100% 50%;
-    opacity: 0;
-    will-change: opacity;
-    animation: warmGradientBg 15s ease-in-out infinite;
+    display: none;
 }
 
 @keyframes warmGradientBg {

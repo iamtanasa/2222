@@ -687,7 +687,9 @@ const PAGINI_FARA_ANIMATIE = [
     'game', 'hangman-game', 'macao-game', 'memory-game', 'razboi-game',
     'triangles-game', 'tabinet-game', 'toci-game', 'slots', 'wheel-game', 'pop-balloon'
 ];
-const MAX_ELEMENTE_CAZATOARE = 14;
+// Mod economic: puține deodată și mai rar (fiecare emoji care trece pe sub panourile
+// de sticlă obligă placa video să le refacă blurul, deci încălzește telefonul).
+const MAX_ELEMENTE_CAZATOARE = 5;
 let elementeCazatoareActive = 0;
 
 function createFallingElement() {
@@ -716,7 +718,7 @@ const isMobileDevice = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     // „Efecte de animație” oprite (sau pe telefoane cu animațiile reduse) ar
     // ascunde emoji-urile peste tot, iar ele fac parte din site.
     if (PAGINI_FARA_ANIMATIE.includes(pagina) || estePuzzle) return;
-    setInterval(createFallingElement, isMobileDevice ? 700 : 400);
+    setInterval(createFallingElement, 1600);
 })();
 
 // ==========================================

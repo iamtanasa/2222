@@ -31,7 +31,7 @@ async function loadAndDisplayNextMeeting() {
 
     // Afișez card-ul și pornesc countdown-ul
     showNextMeetingCard(nextEvent);
-    startNextMeetingCountdown();
+    startNextMeetingCountdown(nextEvent);
   } catch (e) {
     console.warn('Nu pot încărca următoarea întâlnire:', e);
     hideNextMeetingCard();
@@ -102,36 +102,32 @@ ${dateStr} la ${timeStr}<br>
 <span style="font-size: 1.1rem; font-weight: 600; color: #ffffff;">${countdownText}</span>`;
 }
 
-function startNextMeetingCountdown() {
-  if (nextMeetingCountdownTimer) {
-    clearInterval(nextMeetingCountdownTimer);
-  }
+// Întâlnirile se cer de la Supabase o singură dată (și apoi doar din când în
+// când); secundele se numără pe telefon. Înainte se făcea o cerere în fiecare
+// secundă, ceea ce ținea internetul telefonului mereu pornit și îl încălzea.
+let nextMeetingEvent = null;
+let nextMeetingFetchedAt = 0;
+const NEXT_MEETING_REFRESH_MS = 5 * 60 * 1000;
 
-  nextMeetingCountdownTimer = setInterval(async () => {
-    if (typeof _supabase === 'undefined') return;
-
-    try {
-      const { data, error } = await _supabase
-        .from('PlannerEvents')
-        .select('id, title, event_time')
-        .order('event_time', { ascending: true });
-
-      if (error || !Array.isArray(data) || data.length === 0) {
-        hideNextMeetingCard();
-        return;
-      }
-
-      const now = Date.now();
-      const nextEvent = data.find((e) => new Date(e.event_time).getTime() > now);
-
-      if (!nextEvent) {
-        hideNextMeetingCard();
-        return;
-      }
-
-      updateMeetingCountdownDisplay(nextEvent);
-    } catch (e) {
-      console.warn('Eroare la actualizarea countdown-ului:', e);
+function startNextMeetingCountdown(event) {
+  if (event) nextMeetingEvent = event;
+  nextMeetingFetchedAt = Date.now();
+  if (nextMeetingCountdownTimer) clearInterval(nextMeetingCountdownTimer);
+  nextMeetingCountdownTimer = setInterval(() => {
+    if (document.hidden || !nextMeetingEvent) return; // nimeni nu se uită: nu facem nimic
+    if (Date.now() - nextMeetingFetchedAt > NEXT_MEETING_REFRESH_MS ||
+        new Date(nextMeetingEvent.event_time).getTime() <= Date.now() - 60000) {
+      nextMeetingFetchedAt = Date.now();
+      loadAndDisplayNextMeeting();
+      return;
     }
-  }, 1000); // Actualizez la fiecare secundă
+    updateMeetingCountdownDisplay(nextMeetingEvent);
+  }, 1000);
 }
+
+// la revenirea în aplicație: ora e corectă imediat, iar lista se reîmprospătează dacă e veche
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !nextMeetingEvent) return;
+  if (Date.now() - nextMeetingFetchedAt > NEXT_MEETING_REFRESH_MS) loadAndDisplayNextMeeting();
+  else updateMeetingCountdownDisplay(nextMeetingEvent);
+});

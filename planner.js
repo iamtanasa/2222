@@ -185,9 +185,17 @@ function updatePlannerCountdown() {
 
 function startPlannerTimer() {
   if (countdownTimer) clearInterval(countdownTimer);
+  let ultimeleViitoare = -1;
   countdownTimer = setInterval(() => {
+    if (document.hidden) return;
     updatePlannerCountdown();
-    renderPlannerList();
+    // lista se redesenează doar când o întâlnire a trecut (nu în fiecare secundă)
+    const now = Date.now();
+    const viitoare = plannerEvents.filter((e) => e.time > now).length;
+    if (viitoare !== ultimeleViitoare) {
+      ultimeleViitoare = viitoare;
+      renderPlannerList();
+    }
   }, 1000);
 }
 
