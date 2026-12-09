@@ -85,6 +85,8 @@ function tcSend(msg) {
     tcStatus('Nu ești conectat la server.');
     return;
   }
+  // altă mutare trimisă cât prima încă așteaptă confirmarea
+  if (tcPrezis && (msg.type === 'toci_draw' || msg.type === 'toci_put')) tcPrezis.urmeaza = true;
   tcSocket.send(JSON.stringify(msg));
 }
 
@@ -118,9 +120,12 @@ function tcOnMessage(m) {
     tcToast(m.message);
     tcAsteapta = false;
     tcRenuntaDrop();
+    // mutarea arătată în avans n-a fost primită: punem cartea înapoi
+    if (tcPrezis && tcStareServer) { tcPrezis = null; tcAplicaStarea(tcStareServer); }
+    if (tcTragAvans) { tcOpresteTragAvans(); if (tcStareServer) tcDeseneazaCercDinNou(); }
     return;
   }
-  if (m.type === 'toci_state' && page === 'toci-game') tcAplicaStarea(m.state);
+  if (m.type === 'toci_state' && page === 'toci-game') tcPrimesteStarea(m.state);
 }
 
 function tcToast(text) {
@@ -239,6 +244,10 @@ const $tc = (id) => document.getElementById(id);
 let tcAsteapta = false; // am trimis o mutare și așteptăm răspunsul
 let tcPrimaStare = true;
 let tcUltimaAnimata = 0;
+// Mutările „pune” se arată pe ecran imediat, fără să așteptăm drumul până la
+// server și înapoi; serverul doar le confirmă (sau, dacă nu erau bune, revenim).
+let tcStareServer = null; // ultima stare venită de la server
+let tcPrezis = null;      // mutarea arătată deja, neconfirmată: { id, sursa, unde, tinta, baza }
 let tcUltimulToci = 0;
 let tcFereastraToci = null;
 let tcFinalArătat = null;
@@ -318,8 +327,10 @@ function tcIncepeAsteptarea() {
   tcAsteapta = true;
   clearTimeout(tcTimerAsteptare);
   tcTimerAsteptare = setTimeout(() => {
-    if (!tcAsteapta) return;
+    if (!tcAsteapta && !tcPrezis) return;
     tcAsteapta = false;
+    tcPrezis = null;
+    tcOpresteTragAvans();
     tcRenuntaDrop();
     tcStatus('Se reconectează…');
     const s = tcSocket;
@@ -350,6 +361,93 @@ function tcTrage(loc) {
   if (!tcState.pachet && !tcState.eu.ascuns && !tcState.eu.n) return;
   tcIncepeAsteptarea();
   tcSend(Number.isInteger(loc) ? { type: 'toci_draw', loc } : { type: 'toci_draw' });
+  tcTragereInAvans(loc);
+}
+
+// Ce carte iese din pachet știe doar serverul. Ca să nu stea nimic pe loc, cartea
+// pleacă imediat cu spatele în sus spre locul ei; când vine răspunsul, se întoarce.
+let tcTragAvans = null; // { ghost, inner, front, ajuns, carte, img, timer }
+
+function tcTragereInAvans(loc) {
+  tcOpresteTragAvans();
+  if (!window.CardFX || !CardFX.canAnimate() || !tcState) return;
+  const dinCerc = Number.isInteger(loc) && tcCercEl[loc];
+  const din = dinCerc ? tcCercEl[loc] : $tc(tcState.pachet > 0 ? 'tc-pachet' : 'tc-ascuns-eu');
+  const tinta = $tc('tc-trasa');
+  const from = din.getBoundingClientRect();
+  const to = tinta.getBoundingClientRect();
+  if (!from.width || !to.width) return;
+  if (dinCerc) din.classList.add('tc-cc-gol');
+
+  const ghost = document.createElement('div');
+  ghost.className = 'cfx-ghost';
+  ghost.style.left = `${to.left}px`;
+  ghost.style.top = `${to.top}px`;
+  ghost.style.width = `${to.width}px`;
+  ghost.style.height = `${to.height}px`;
+  ghost.style.zIndex = '9999';
+  const inner = document.createElement('div');
+  inner.className = 'cfx-inner';
+  inner.style.transform = 'rotateY(180deg)';
+  const front = document.createElement('div');
+  front.className = 'cfx-face cfx-front';
+  const back = document.createElement('div');
+  back.className = 'cfx-face cfx-back';
+  back.innerHTML = tcSpate();
+  inner.append(front, back);
+  ghost.appendChild(inner);
+  document.body.appendChild(ghost);
+
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const s0 = from.width / to.width;
+  const a = { ghost, inner, front, ajuns: false, carte: null, img: null };
+  const mers = ghost.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(${s0})` },
+    { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 30}px) scale(${(s0 + 1) / 2 * 1.1}) rotate(-5deg)`, offset: 0.55 },
+    { transform: 'translate(0, 0) scale(1)' },
+  ], { duration: 300, easing: 'cubic-bezier(0.3, 0.65, 0.35, 1)', fill: 'forwards' });
+  const ajunge = () => { if (a.ajuns) return; a.ajuns = true; tcIntoarceAvans(a); };
+  mers.onfinish = ajunge;
+  mers.oncancel = ajunge;
+  a.timer = setTimeout(() => { if (tcTragAvans === a) tcOpresteTragAvans(); }, 6500);
+  tcTragAvans = a;
+  if (window.Sunet) Sunet.play('carte');
+}
+
+// a sosit și cartea, și răspunsul serverului: o întoarcem cu fața în sus
+function tcIntoarceAvans(a) {
+  if (tcTragAvans !== a || !a.ajuns || !a.carte || a.intors) return;
+  a.intors = true;
+  let gata = false;
+  const fin = () => {
+    if (gata) return;
+    gata = true;
+    if (tcTragAvans === a) tcTragAvans = null;
+    clearTimeout(a.timer);
+    a.ghost.remove();
+    if (a.img) a.img.style.visibility = '';
+    CardFX.land($tc('tc-trasa'));
+  };
+  const intoarcere = a.inner.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(0deg)' }],
+    { duration: 220, easing: 'ease-in-out', fill: 'forwards' });
+  intoarcere.onfinish = fin;
+  intoarcere.oncancel = fin;
+  setTimeout(fin, 700);
+}
+
+function tcDeseneazaCercDinNou() {
+  if (tcModAranjat === 'cerc' && tcState) tcDeseneazaCercul(tcState);
+}
+
+// tragerea n-a mers (eroare, conexiune pierdută): cartea în zbor dispare
+function tcOpresteTragAvans() {
+  const a = tcTragAvans;
+  if (!a) return;
+  tcTragAvans = null;
+  clearTimeout(a.timer);
+  a.ghost.remove();
+  if (a.img) a.img.style.visibility = '';
 }
 
 function tcPune(sursa, unde) {
@@ -358,6 +456,86 @@ function tcPune(sursa, unde) {
   if (sursa === 'teanc' && !tcState.eu.teanc) return;
   tcIncepeAsteptarea();
   tcSend({ type: 'toci_put', sursa, unde });
+  tcArataInAvans(sursa, unde);
+}
+
+// starea de după mutarea mea, calculată pe telefon (aceleași reguli ca pe server)
+function tcStarePrezisa(st, sursa, unde) {
+  if (!st || st.status !== 'active' || !st.yourTurn) return null;
+  const c = sursa === 'trasa' ? st.trasa : st.eu.teanc;
+  if (!c || !tcMutareBuna(sursa, c, unde, st)) return null;
+  const p = JSON.parse(JSON.stringify(st));
+  if (sursa === 'trasa') p.trasa = null;
+  else {
+    p.eu.teanc = p.eu.sub;
+    p.eu.sub = null;
+    p.eu.n = Math.max(0, p.eu.n - 1);
+    p.eu.blocat = false;
+  }
+  let tinta;
+  if (unde === 'casa') {
+    if (p.mod === 'cerc') p.casaSus = c; else p.casa[c.suit] = c;
+    p.casaN += 1;
+    p.eu.total -= 1;
+    tinta = 'casa';
+  } else if (unde === 'el') {
+    p.el.sub = p.el.teanc;
+    p.el.teanc = c;
+    p.el.n += 1;
+    p.el.blocat = false;
+    p.eu.total -= 1;
+    p.el.total += 1;
+    tinta = 'teanc:el';
+  } else {
+    p.eu.sub = p.eu.teanc;
+    p.eu.teanc = c;
+    p.eu.n += 1;
+    p.eu.blocat = false;
+    p.yourTurn = false; // pusă la tine: ți s-a terminat rândul
+    p.randul = 'el';
+    tinta = 'teanc:eu';
+  }
+  const baza = st.ultimaMutare ? Math.floor(st.ultimaMutare.nr) : 0;
+  p.ultimaMutare = { nr: baza + 0.5, cine: 'eu', tip: 'pune', carte: c, din: sursa === 'trasa' ? 'trasa' : 'teanc:eu', unde: tinta, intors: false };
+  return { p, prezis: { id: c.id, sursa, unde, tinta, baza } };
+}
+
+// arată mutarea acum; mesajul a plecat deja spre server
+function tcArataInAvans(sursa, unde) {
+  if (tcPrezis) return; // una singură neconfirmată odată
+  const r = tcStarePrezisa(tcState, sursa, unde);
+  if (!r) return;
+  tcPrezis = r.prezis;
+  tcAplicaStarea(r.p, true);
+}
+
+function tcPrimesteStarea(st) {
+  tcStareServer = st;
+  const pr = tcPrezis;
+  if (pr) {
+    const um = st.ultimaMutare;
+    const nr = um ? Math.floor(um.nr) : 0;
+    if (um && um.cine === 'eu' && um.tip === 'pune' && um.carte && um.carte.id === pr.id && um.unde === pr.tinta && nr > pr.baza) {
+      // confirmată: cartea e deja acolo, n-o mai animăm încă o dată
+      tcPrezis = null;
+      tcUltimaAnimata = Math.max(tcUltimaAnimata, um.nr);
+      if (pr.urmeaza) {
+        // mai e o mutare pe drum (ex. ai și tras deja): așteptăm și răspunsul ei
+        tcAplicaStarea(st);
+        tcIncepeAsteptarea();
+        return;
+      }
+    } else if (nr <= pr.baza) {
+      // o stare mai veche decât mutarea mea (ex. s-a închis fereastra de „Toci!”):
+      // o arătăm, dar cu mutarea mea deja făcută
+      const r = tcStarePrezisa(st, pr.sursa, pr.unde);
+      if (r) { tcAplicaStarea(r.p, true); return; }
+      tcPrezis = null;
+    } else {
+      tcPrezis = null; // serverul a hotărât altceva: are dreptate el
+    }
+  }
+  tcAplicaStarea(st);
 }
 
 // --- un loc cu o carte (cu fața sau spatele); se redesenează doar dacă s-a schimbat
@@ -578,16 +756,20 @@ function tcInitCerc() {
   window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(tcAsazaCercul, 80); });
 }
 
-function tcAplicaStarea(st) {
+function tcAplicaStarea(st, prezis) {
   const prev = tcState;
   tcState = st;
   tcAsteapta = false;
   if (st.mod) tcAranjeazaModul(st.mod);
-  clearTimeout(tcTimerAsteptare);
+  // la o mutare arătată în avans, plasa de siguranță rămâne pornită până confirmă serverul
+  if (!prezis) clearTimeout(tcTimerAsteptare);
   if (window.Masa) Masa.dinStare(st.masa);
 
   const um = st.ultimaMutare;
-  const deAnimat = !tcPrimaStare && um && um.nr > tcUltimaAnimata && window.CardFX && CardFX.canAnimate();
+  let deAnimat = !tcPrimaStare && um && um.nr > tcUltimaAnimata && window.CardFX && CardFX.canAnimate();
+  // cartea trasă de mine e deja în zbor (pornită la atingere): doar o întoarcem
+  const tragAvans = !prezis && deAnimat && tcTragAvans && um.cine === 'eu' && um.tip === 'trage' ? tcTragAvans : null;
+  if (tragAvans) deAnimat = false;
   // cartea lăsată cu degetul pornește spre locul ei exact de unde ai lăsat-o
   let rectDrop = null;
   if (tcDrop) {
@@ -661,6 +843,14 @@ function tcAplicaStarea(st) {
 
   // --- animația ultimei mutări
   if (deAnimat) tcAnimeaza(um, rectDin);
+  if (tragAvans) {
+    const img = $tc('tc-trasa').querySelector('.card-img');
+    if (img) img.style.visibility = 'hidden';
+    tragAvans.img = img;
+    tragAvans.carte = um.carte;
+    tragAvans.front.innerHTML = tcFata(um.carte);
+    tcIntoarceAvans(tragAvans);
+  }
   if (um) tcUltimaAnimata = um.nr;
 
   // --- Toci!
@@ -923,11 +1113,12 @@ function tcRidicaDeget(e) {
   tcDrop.timer = setTimeout(tcRenuntaDrop, 5000); // plasă de siguranță dacă nu vine răspuns
   tcIncepeAsteptarea();
   tcSend({ type: 'toci_put', sursa: d.sursa, unde });
+  // cartea zboară pe loc de unde ai lăsat-o, fără să aștepte serverul
+  tcArataInAvans(d.sursa, unde);
 }
 
 // aceleași reguli ca pe server, doar ca să tremure cartea pe loc
-function tcMutareBuna(sursa, c, unde) {
-  const st = tcState;
+function tcMutareBuna(sursa, c, unde, st = tcState) {
   if (unde === 'eu') return sursa === 'trasa';
   if (sursa === 'teanc' && st.eu.blocat) return false; // prins cu „Toci!”: nu mai are voie
   if (unde === 'el') return !!st.el.teanc && tcRi(c) === tcRi(st.el.teanc) + 1;

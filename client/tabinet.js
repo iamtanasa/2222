@@ -123,11 +123,13 @@ function tbOnMessage(m) {
     tbToast(m.message);
     if (page === 'tabinet-game') {
       tbAsteaptaRaspuns = false;
+      // mutarea arătată în avans n-a fost primită: cartea se întoarce în mână
+      if (tbPrezis && tbStareServer) { tbPrezis = null; tbAplicaStarea(tbStareServer); }
       tbDeseneazaActiunea();
     }
     return;
   }
-  if (m.type === 'tabinet_state' && page === 'tabinet-game') tbAplicaStarea(m.state);
+  if (m.type === 'tabinet_state' && page === 'tabinet-game') tbPrimesteStarea(m.state);
 }
 
 function tbToast(text) {
@@ -371,6 +373,10 @@ let tbManual = false; // jucătorul a schimbat el luarea propusă
 let tbAsteaptaRaspuns = false;
 let tbUltimaAnimata = 0;
 let tbPrimaStare = true;
+// Mutarea mea se arată pe ecran imediat, fără să așteptăm drumul până la server
+// și înapoi; serverul doar o confirmă (sau, dacă n-a primit-o, revenim).
+let tbStareServer = null; // ultima stare venită de la server
+let tbPrezis = null;      // mutarea arătată deja, neconfirmată: { id, take, baza }
 let tbFinalArătat = null;
 
 function tbNume(n) {
@@ -458,6 +464,53 @@ function tbSincronizeaza(cont, map, carti) {
     if (nou) noi.push(el);
   });
   return noi;
+}
+
+// starea de după mutarea mea, calculată pe telefon (ca pe server)
+function tbStarePrezisa(st, cardId, take) {
+  if (!st || st.status !== 'active' || !st.yourTurn) return null;
+  const c = st.mana.find((x) => x.id === cardId);
+  if (!c) return null;
+  // ultima carte a rundei: urmează socoteala rundei, pe care o face serverul
+  if (st.mana.length === 1 && !st.manaLui && !st.pachet) return null;
+  const luate = st.jos.filter((x) => take.includes(x.id));
+  if (luate.length !== take.length || (luate.length && !tbSeIa(c, luate))) return null;
+  const p = JSON.parse(JSON.stringify(st));
+  p.mana = p.mana.filter((x) => x.id !== cardId);
+  let tabla = false;
+  if (luate.length) {
+    p.jos = p.jos.filter((x) => !take.includes(x.id));
+    p.stranse.eu += luate.length + 1;
+    if (!p.jos.length) { tabla = true; p.table.eu += 1; }
+  } else {
+    p.jos.push(c);
+  }
+  p.yourTurn = false;
+  const baza = st.ultimaMutare ? Math.floor(st.ultimaMutare.nr) : 0;
+  p.ultimaMutare = { nr: baza + 0.5, cine: 'eu', carte: c, luate, tabla, rest: null };
+  return { p, prezis: { id: cardId, take: take.slice(), baza } };
+}
+
+function tbPrimesteStarea(st) {
+  tbStareServer = st;
+  const pr = tbPrezis;
+  if (pr) {
+    const um = st.ultimaMutare;
+    const nr = um ? Math.floor(um.nr) : 0;
+    if (um && um.cine === 'eu' && um.carte && um.carte.id === pr.id && nr > pr.baza) {
+      // confirmată: cartea e deja unde trebuie, n-o mai animăm o dată
+      tbPrezis = null;
+      tbUltimaAnimata = Math.max(tbUltimaAnimata, um.nr);
+    } else if (nr <= pr.baza) {
+      // o stare mai veche decât mutarea mea: o arătăm cu mutarea mea deja făcută
+      const r = tbStarePrezisa(st, pr.id, pr.take);
+      if (r) { tbAplicaStarea(r.p); tbAsteaptaRaspuns = true; return; }
+      tbPrezis = null;
+    } else {
+      tbPrezis = null; // serverul a hotărât altceva: are dreptate el
+    }
+  }
+  tbAplicaStarea(st);
 }
 
 function tbAplicaStarea(st) {
@@ -659,13 +712,23 @@ function tbJoaca() {
   const st = tbState;
   if (!st || !st.yourTurn || !tbAles || tbAsteaptaRaspuns || !tbLuareaEValida()) return;
   tbAsteaptaRaspuns = true;
-  tbSend({ type: 'tabinet_play', cardId: tbAles, take: [...tbLuate] });
+  const cardId = tbAles;
+  const take = [...tbLuate];
+  tbSend({ type: 'tabinet_play', cardId, take });
+  // cartea pleacă pe masă acum, nu după ce răspunde serverul
+  const r = tbPrezis ? null : tbStarePrezisa(st, cardId, take);
+  if (r) {
+    tbPrezis = r.prezis;
+    tbAplicaStarea(r.p);
+    tbAsteaptaRaspuns = true;
+  }
   tbDeseneazaActiunea();
   // dacă serverul nu răspunde (conexiune căzută), nu lăsăm butonul blocat
   clearTimeout(tbJoaca._t);
   tbJoaca._t = setTimeout(() => {
     if (!tbAsteaptaRaspuns) return;
     tbAsteaptaRaspuns = false;
+    tbPrezis = null;
     tbDeseneazaActiunea();
     tbStatus('Se reconectează…');
     const s = tbSocket;

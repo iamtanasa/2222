@@ -128,10 +128,11 @@ function handleMacaoServerMessage(message) {
   if (page === 'macao-game') {
     switch (message.type) {
       case 'macao_state':
-        applyMacaoState(message.state);
+        macaoPrimesteStarea(message.state);
         break;
       case 'macao_error': {
         macaoShowToast(message.message);
+        macaoAnuleazaAvans();
         const statusEl = document.getElementById('macao-status-text');
         if (statusEl) statusEl.textContent = message.message || '';
         // mutarea a fost refuzată: cartea apăsată revine la normal
@@ -643,10 +644,96 @@ function macaoOnCardClick(card) {
 
   if (state.pendingSuitChoice) return;
   if (!state.yourTurn) return;
-  // Răspuns vizual imediat, cât timp așteptăm serverul
+  if (macaoAvans) return; // o carte e deja pe drum spre talon
   const el = document.querySelector(`#macao-player-hand [data-card-id="${card.id}"]`);
-  if (el) el.classList.add('macao-card-pending');
   macaoSend({ type: 'macao_play', cardId: card.id });
+  // cartea pleacă pe talon acum, nu după ce răspunde serverul
+  if (!macaoJoacaInAvans(card, el) && el) el.classList.add('macao-card-pending');
+}
+
+// ---- cartea jucată se arată imediat; serverul doar o confirmă ----
+let macaoAvans = null; // { id, prevTop, layer, aterizat, confirmat, efecte, amanata, timer }
+
+function macaoJoacaInAvans(card, el) {
+  const st = macaoLastState;
+  const topEl = document.getElementById('macao-top-discard');
+  const hand = document.getElementById('macao-player-hand');
+  if (!st || !el || !topEl || !hand) return false;
+  if (!macaoClientCanPlayOnTop(card, st.topDiscard, st.attackActive, st.demandedSuit)) return false;
+
+  const from = el.getBoundingClientRect();
+  const to = topEl.getBoundingClientRect();
+  const a = { id: card.id, prevTop: macaoPrevTopDiscardId, layer: null, aterizat: false, confirmat: false, efecte: null, amanata: null };
+  a.timer = setTimeout(() => { if (macaoAvans === a) macaoAnuleazaAvans(); }, 6000);
+  macaoAvans = a;
+
+  // cartea iese din mână, celelalte alunecă la loc
+  const rects = new Map();
+  Array.from(hand.children).forEach((c) => { if (c !== el) rects.set(c, c.getBoundingClientRect()); });
+  el.remove();
+  rects.forEach((r, c) => macaoSlideFrom(c, r));
+
+  macaoPrevTopDiscardId = card.id;
+  const seq = ++macaoDiscardSeq;
+  const tilt = window.CardFX ? CardFX.rand(-10, 10) : 0;
+  const aterizeaza = () => {
+    if (macaoAvans !== a && !a.confirmat) return; // refuzată între timp
+    const layer = macaoMakeDiscardLayer(renderMacaoCardFace(card), tilt);
+    if (seq === macaoDiscardSeq) macaoPushDiscard(topEl, layer);
+    else { layer.classList.add('under'); topEl.insertBefore(layer, topEl.lastElementChild); }
+    a.layer = layer;
+    a.aterizat = true;
+    if (window.CardFX) CardFX.land(layer, `rotate(${tilt}deg)`);
+    if (a.efecte) { a.efecte(); a.efecte = null; }
+  };
+  if (macaoCanAnimate() && macaoRectOk(from) && macaoRectOk(to)) {
+    CardFX.fly({ from, to, front: renderMacaoCardFace(card), duration: 420, lift: 56, spin: CardFX.rand(-38, 38), endRotate: tilt, onLand: aterizeaza });
+  } else {
+    aterizeaza();
+  }
+  return true;
+}
+
+function macaoPrimesteStarea(state) {
+  const a = macaoAvans;
+  if (a && state) {
+    if (state.topDiscard && state.topDiscard.id === a.id) {
+      // confirmată: cartea e deja pe talon; efectele (atac, stop…) vin acum
+      macaoAvans = null;
+      clearTimeout(a.timer);
+      a.confirmat = true;
+      const prev = macaoLastState;
+      const topEl = document.getElementById('macao-top-discard');
+      const efecte = () => { if (topEl && macaoCanAnimate()) macaoDiscardEffects(state, prev, topEl, 1); };
+      if (a.aterizat) efecte(); else a.efecte = efecte;
+    } else {
+      // o stare care nu știe încă de cartea mea: o păstrăm până vine răspunsul
+      a.amanata = state;
+      return;
+    }
+  }
+  applyMacaoState(state);
+}
+
+// serverul n-a primit cartea: se întoarce în mână, talonul rămâne cum era
+function macaoAnuleazaAvans() {
+  const a = macaoAvans;
+  if (!a) return;
+  macaoAvans = null;
+  clearTimeout(a.timer);
+  const topEl = document.getElementById('macao-top-discard');
+  if (a.layer) {
+    a.layer.remove();
+    if (topEl && topEl.lastElementChild) topEl.lastElementChild.classList.remove('under');
+  }
+  macaoPrevTopDiscardId = a.prevTop;
+  const st = a.amanata || macaoLastState;
+  if (!st) return;
+  // fără animații: cartea reapare pur și simplu la locul ei
+  const status = macaoPrevStatus;
+  macaoPrevStatus = null;
+  applyMacaoState(st);
+  if (macaoPrevStatus === null) macaoPrevStatus = status;
 }
 
 function macaoAttachCardTap(el, card) {

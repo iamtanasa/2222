@@ -327,10 +327,11 @@ function applyHangmanState(state) {
     }
   }
 
-  // tastatura A-Z trebuie sa apara doar la jucatorul care ghiceste
+  // tastatura A-Z: cel care ghicește apasă; cel care a ales cuvântul doar privește
+  // (vede ce litere a încercat celălalt, fără să poată apăsa)
   if (letterGrid) {
-    const shouldShowKeyboard = state.status === 'active' && hangmanRole === 'guesser';
-    letterGrid.style.display = shouldShowKeyboard ? 'flex' : 'none';
+    letterGrid.style.display = state.status === 'active' ? 'flex' : 'none';
+    letterGrid.classList.toggle('doar-privire', hangmanRole !== 'guesser');
   }
 
   // actualizam afisarea cuvantului si a literelor
@@ -454,6 +455,10 @@ function renderHangmanLetters(state) {
 
   const guessed = new Set(state.guessedLetters || []);
   const word = (state.secretWordMaskedForEval || '').toUpperCase();
+  // literele abia apăsate de celălalt clipesc, ca să le vadă cine privește
+  const anterioare = renderHangmanLetters._ultime;
+  renderHangmanLetters._ultime = guessed;
+  const arataNoi = hangmanRole !== 'guesser' && state.status === 'active' && anterioare;
 
   grid.querySelectorAll('.letter-key').forEach((btn) => {
     const letter = btn.dataset.letter;
@@ -467,6 +472,12 @@ function renderHangmanLetters(state) {
       } else {
         btn.classList.add('wrong');
       }
+    }
+
+    if (arataNoi && isUsed && !anterioare.has(letter)) {
+      btn.classList.remove('apasata-acum');
+      void btn.offsetWidth;
+      btn.classList.add('apasata-acum');
     }
 
     const canClick = state.status === 'active' && hangmanRole === 'guesser';
@@ -496,6 +507,9 @@ function onHangmanSetWord() {
 function onHangmanGuessLetter(letter) {
   if (hangmanRole !== 'guesser') return;
   if (window.Sunet) Sunet.play('tasta');
+  // litera se marchează imediat ca folosită; dacă e bună sau nu spune serverul
+  const btn = document.querySelector(`[data-letter="${letter}"]`);
+  if (btn) { btn.classList.add('used'); btn.disabled = true; }
   hangmanSend({ type: 'hangman_guess', letter });
 }
 
