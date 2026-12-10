@@ -192,10 +192,14 @@
       const d = new Date(start); d.setDate(start.getDate() + i);
       const k = cheieZi(d);
       const sarc = sarciniZi(k);
+      // câte lucruri are fiecare calendar în ziua asta (o bulină pe calendar)
       const culori = [];
+      const numar = {};
       sarc.forEach((s) => {
         const c = calendarDupaId(s.calendar_id);
-        if (c && !culori.includes(c.culoare)) culori.push(c.culoare);
+        if (!c) return;
+        if (!culori.includes(c.culoare)) culori.push(c.culoare);
+        numar[c.culoare] = (numar[c.culoare] || 0) + 1;
       });
       const toateGata = sarc.length > 0 && sarc.every((s) => s.gata);
       const cls = ['cal-cell'];
@@ -203,7 +207,10 @@
       if (k === kAzi) cls.push('azi');
       if (k === stare.zi) cls.push('ales');
       if (toateGata) cls.push('gata');
-      const puncte = culori.slice(0, 4).map((c) => `<i style="background:${c}"></i>`).join('');
+      // mai multe în aceeași zi → bulina devine o pastilă cu numărul în ea
+      const puncte = culori.slice(0, 4).map((c) => (numar[c] > 1
+        ? `<i class="nr" style="background:${c}">${numar[c] > 9 ? '9+' : numar[c]}</i>`
+        : `<i style="background:${c}"></i>`)).join('');
       celule.push(`<button type="button" class="${cls.join(' ')}" data-zi="${k}"><span>${d.getDate()}</span><b>${puncte}</b></button>`);
     }
     pune($('cal-grid'), celule.join(''));
